@@ -16,5 +16,14 @@ export const ETAPES: Record<Role, Etape[]> = {
   ],
 }
 
+// Sans QR imprimé, le code est écrit au feutre sur la fermeture : l'étape le dit, et la lecture du QR n'est plus attendue.
+// Le texte de l'étape est signé dans la chaîne : le certificat montre que le colis portait un code écrit.
+const CODE_ECRIT: Record<Role, string> = {
+  vendeur: 'Le colis fermé, code du colis écrit sur la fermeture',
+  acheteur: 'Le colis fermé, code écrit sur la fermeture intact',
+}
+export const etapesPour = (role: Role, manuscrit: boolean): Etape[] =>
+  manuscrit ? ETAPES[role].map(e => (e.qr ? { texte: CODE_ECRIT[role] } : e)) : ETAPES[role]
+
 // shortcut: bornes provisoires, à calibrer en chronométrant de vrais emballages (tâche t15 du dossier).
 export const BORNES: Bornes = { min: 3, max: 90 }

@@ -51,7 +51,7 @@ async function effacer() {
   <template v-else>
     <h1>Mes dossiers</h1>
     <p>Les photos prises avec LibelCheck sur ce téléphone, rangées automatiquement. Touchez un dossier pour retélécharger son certificat PDF ou ses photos.</p>
-    <p class="note">Elles restent dans l'application, pas dans votre pellicule. Vider les données du navigateur ou désinstaller l'application les efface : gardez le PDF des dossiers importants.</p>
+    <p class="note">Elles restent dans l'application, pas dans votre pellicule. Vider les données du navigateur ou désinstaller l'application les efface : gardez le PDF des dossiers importants. Sur iPhone, les dossiers pris dans Safari et ceux pris dans l'application installée sont rangés séparément.</p>
 
     <p v-if="erreur" class="warn" role="alert">La galerie n'est pas disponible dans ce navigateur (navigation privée ?).</p>
     <p v-else-if="dossiers && !dossiers.length" class="note">Aucun dossier pour l'instant. <RouterLink to="/d">Photographier un colis</RouterLink></p>

@@ -1,11 +1,30 @@
+<script setup lang="ts">
+import Installer from '../components/Installer.vue'
+</script>
+
 <template>
-  <h1>Preuve photo de vos colis</h1>
-  <p>Photographiez l'emballage et l'ouverture d'un colis. Chaque photo reçoit une empreinte, enchaînée à la précédente et signée par ce téléphone : on peut ensuite prouver qu'aucune n'a été modifiée, retirée ou déplacée.</p>
+  <p class="proto">Prototype de test : rien n'est envoyé sur un serveur, et le certificat ne vaut pas encore preuve (heures données par le téléphone, sans tiers).</p>
+  <h1>La preuve de ce qu'il y avait dans le colis</h1>
+  <p class="lead">Colis vide, article échangé, « pas reçu comme ça » : photographiez l'emballage avant l'envoi et l'ouverture à la réception. En cas de litige, vous avez un certificat PDF à joindre, avec des photos impossibles à retoucher sans que ça se voie.</p>
+  <Installer />
   <nav class="cards">
-    <RouterLink to="/planche"><b>1. Imprimer une planche de QR</b><span>12 codes à coller sur la fermeture de vos colis</span></RouterLink>
-    <RouterLink to="/d"><b>2. Photographier un colis</b><span>Scannez le QR du colis avec l'appareil photo, ou tapez son code ici</span></RouterLink>
-    <RouterLink to="/verifier"><b>3. Vérifier un dossier</b><span>Pour l'acheteur ou la plateforme : prouver que les photos n'ont pas été retouchées</span></RouterLink>
-    <RouterLink to="/dossiers"><b>Mes dossiers</b><span>Retrouver les photos et certificats déjà pris sur ce téléphone</span></RouterLink>
+    <RouterLink to="/d"><b>Je vends</b><span>Photographier l'emballage de mon colis, avec ou sans QR imprimé</span></RouterLink>
+    <RouterLink to="/d"><b>Je reçois un colis</b><span>Scanner le QR du colis avec l'appareil photo, ou taper le code écrit dessus</span></RouterLink>
+    <RouterLink to="/verifier"><b>Je vérifie un dossier</b><span>Pour l'acheteur ou la plateforme : contrôler un certificat PDF</span></RouterLink>
   </nav>
-  <p class="note">Prototype de test. Rien n'est envoyé sur un serveur : les photos et certificats restent sur votre téléphone. Le certificat n'est ni signé ni horodaté par un tiers, il ne vaut pas encore preuve.</p>
+  <h2>Comment ça marche</h2>
+  <ol class="etapes">
+    <li>Le vendeur colle un QR LibelCheck sur la fermeture, ou y écrit un code, puis photographie l'emballage.</li>
+    <li>L'acheteur scanne le même QR, ou tape le code, et photographie l'ouverture.</li>
+    <li>Chacun obtient un certificat PDF : les photos, leur heure et leur ordre, signés par son téléphone.</li>
+  </ol>
+  <p class="liens"><RouterLink to="/planche">Imprimer une planche de QR</RouterLink> · <RouterLink to="/dossiers">Mes dossiers</RouterLink></p>
 </template>
+
+<style scoped>
+.proto{background:#FEF3C7;color:var(--warn);font-size:14px;font-weight:600;border-radius:10px;padding:8px 12px;margin:0 0 12px}
+.lead{font-size:18px}
+.etapes{padding-left:1.3em}
+.etapes li{margin:.4em 0}
+.liens a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+</style>

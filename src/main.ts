@@ -4,6 +4,7 @@ import App from './App.vue'
 import Accueil from './views/Accueil.vue'
 import { codeFromText } from './lib/preuve'
 import { rechargerSur, versionPerimee } from './lib/version'
+import './lib/installation' // écoute l'invitation à installer dès le chargement
 import './style.css'
 
 // Le QR imprimé pointe vers « …/?c=CODE » : on réécrit l'URL en « …/#/d/CODE » avant que le routeur ne la lise.

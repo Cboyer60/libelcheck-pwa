@@ -48,7 +48,7 @@ input[type=text]:focus{border-color:var(--cyan)}
 /* Capture : la scène blanchit un instant à chaque prise */
 #stage{border-radius:18px;padding:12px;transition:background .15s;background:var(--navy)}
 #stage.clic{background:#fff;transition:none}
-#preview{width:100%;max-height:60vh;object-fit:contain;border-radius:12px;background:#000;display:block}
+#preview{width:100%;max-height:50vh;object-fit:contain;border-radius:12px;background:#000;display:block}
 #preview.mirror{transform:scaleX(-1)}
 #step{font-size:24px;font-weight:800;margin:12px 0 4px;min-height:2.4em;color:var(--navy)}
 .thumbs{display:flex;gap:6px;overflow-x:auto}.thumbs img{height:64px;border-radius:6px;border:2px solid var(--green)}
