@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import logoUrl from '../assets/logo-fond-sombre.png'
 import { ETAPES } from '../lib/etapes'
 import type { ResultatCapture } from '../lib/navigateur'
+import { formatPoids, nomCategorie } from '../lib/poids'
 import { nomDossier } from '../lib/preuve'
 
 // sauvegarde : état du rangement dans « Mes dossiers » juste après la prise ; galerie : dossier rouvert depuis la galerie.
@@ -38,7 +39,9 @@ async function telechargerPdf() {
 
 const lignes = computed(() => {
   const c = cert.value, ph = c.photos, total = ph.reduce((s, p) => s + p.taille, 0)
+  const art = c.article, pa = art?.poids_attendu_g
   return [
+    ...(art ? [['Article', `${art.intitule} (${art.nombre} × ${nomCategorie(art.categorie)})` + (pa ? ` · colis attendu entre ${formatPoids(pa[0])} et ${formatPoids(pa[1])}` : '')]] : []),
     ['Photos', `${ph.length}, dont ${c.reprises} reprise${c.reprises > 1 ? 's' : ''}`],
     ['Taille', `${(total / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} Mo en tout, ${ph.length ? Math.round(total / ph.length / 1e3) : 0} Ko par photo`],
     ['Résolution', ph[0]?.resolution ?? '–'],
