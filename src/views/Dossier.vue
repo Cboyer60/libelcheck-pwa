@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { codeFromText, nomDossier, plateformeDuTexte, PLATEFORMES, type Article, type Plateforme, type Role } from '../lib/preuve'
+import { codeFromText, newCode, nomDossier, plateformeDuTexte, PLATEFORMES, type Article, type Plateforme, type Role } from '../lib/preuve'
 import { CATEGORIES, devinerCategorie, formatPoids, GROUPES, poidsAttendu } from '../lib/poids'
 import Capture from '../components/Capture.vue'
 import type { ResultatCapture } from '../lib/navigateur'
@@ -10,6 +10,8 @@ import { enregistrer } from '../lib/galerie'
 
 const route = useRoute(), router = useRouter()
 const code = computed(() => codeFromText(route.params.code))
+// ?m=1 : code tapé ou créé ici, donc écrit à la main sur le colis (pas de QR à lire sur les photos).
+const manuscrit = computed(() => route.query.m === '1')
 const saisie = ref(''), erreur = ref(false)
 const plateforme = ref<Plateforme | null>(null)
 const role = ref<Role | null>(null)
@@ -41,9 +43,10 @@ async function ouvrir() {
   const c = codeFromText(saisie.value)
   erreur.value = !c
   if (!c) return
-  await router.replace('/d/' + c)
+  await router.replace({ path: '/d/' + c, query: { m: '1' } })
   plateforme.value = plateformeDuTexte(saisie.value)
 }
+const creerCode = () => router.push({ path: '/d/' + newCode(), query: { m: '1' } })
 function recommencer() { resultat.value = null; role.value = null; article.value = null }
 // Rangée dans la galerie dès la fin : un onglet fermé ne perd plus la prise. Un échec ne bloque pas le résultat.
 function fin(r: ResultatCapture) {
@@ -63,6 +66,10 @@ function fin(r: ResultatCapture) {
       <button>Ouvrir</button>
     </form>
     <p v-if="erreur" class="warn" role="alert">Code invalide : 6 caractères (ex. K7MX4P ou VIN-K7MX4P), sans 0, O, 1, I ni L.</p>
+    <div class="sans-qr">
+      <p><b>Vous envoyez un colis sans QR imprimé ?</b> Créez un code : vous l'écrirez au feutre, en gros, sur la fermeture du colis. L'acheteur le tapera ici à la réception.</p>
+      <button type="button" class="alt" @click="creerCode">Créer un code</button>
+    </div>
   </section>
 
   <section v-else-if="!plateforme">
@@ -112,13 +119,15 @@ function fin(r: ResultatCapture) {
     </form>
   </section>
 
-  <Capture v-else-if="!resultat" :code="code" :plateforme="plateforme" :role="role" :article="article ?? undefined" @fin="fin" />
+  <Capture v-else-if="!resultat" :code="code" :plateforme="plateforme" :role="role" :article="article ?? undefined" :manuscrit="manuscrit" @fin="fin" />
   <Resultat v-else :resultat="resultat" :sauvegarde="sauvegarde" @recommencer="recommencer" />
 </template>
 
 <style scoped>
 .article{display:grid;gap:6px;max-width:480px}
 .article .note{margin:0}
+.sans-qr{margin-top:28px;padding-top:16px;border-top:1px solid var(--rule)}
+.sans-qr p{margin:0 0 10px}
 .protege{background:var(--slate);border-left:5px solid var(--cyan);border-radius:12px;padding:12px 16px;margin:12px 0 16px}
 .protege p{margin:.3em 0}
 .article label{font-weight:700;color:var(--navy);margin-top:8px}

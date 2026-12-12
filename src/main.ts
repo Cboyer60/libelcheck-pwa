@@ -3,6 +3,8 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import App from './App.vue'
 import Accueil from './views/Accueil.vue'
 import { codeFromText } from './lib/preuve'
+import { rechargerSur, versionPerimee } from './lib/version'
+import './lib/installation' // écoute l'invitation à installer dès le chargement
 import './style.css'
 
 // Le QR imprimé pointe vers « …/?c=CODE » : on réécrit l'URL en « …/#/d/CODE » avant que le routeur ne la lise.
@@ -21,5 +23,8 @@ const router = createRouter({
   ],
   scrollBehavior: () => ({ top: 0 }),
 })
+
+// Écran demandé alors qu'une nouvelle version a été publiée : on recharge directement dessus.
+router.onError((e, to) => { if (versionPerimee(e)) rechargerSur(to.fullPath) })
 
 createApp(App).use(router).mount('#app')
