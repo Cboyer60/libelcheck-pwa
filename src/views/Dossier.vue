@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { codeFromText, newCode, nomDossier, plateformeDuTexte, PLATEFORMES, type Article, type Plateforme, type Role } from '../lib/preuve'
 import { CATEGORIES, devinerCategorie, formatPoids, GROUPES, poidsAttendu } from '../lib/poids'
 import Capture from '../components/Capture.vue'
+import ScannerQR from '../components/ScannerQR.vue'
 import type { ResultatCapture } from '../lib/navigateur'
 import Resultat from '../components/Resultat.vue'
 import { enregistrer } from '../lib/galerie'
@@ -12,9 +13,11 @@ const route = useRoute(), router = useRouter()
 const code = computed(() => codeFromText(route.params.code))
 // ?m=1 : code tapé ou créé ici, donc écrit à la main sur le colis (pas de QR à lire sur les photos).
 const manuscrit = computed(() => route.query.m === '1')
-const saisie = ref(''), erreur = ref(false)
+// ?r=vendeur ou ?r=acheteur : choix fait sur l'accueil (« Je vends » / « Je reçois »), gardé jusqu'au dossier.
+const roleDemande = (): Role | null => (route.query.r === 'vendeur' || route.query.r === 'acheteur' ? route.query.r : null)
+const saisie = ref(''), erreur = ref(false), scanner = ref(false)
 const plateforme = ref<Plateforme | null>(null)
-const role = ref<Role | null>(null)
+const role = ref<Role | null>(roleDemande())
 const resultat = shallowRef<ResultatCapture | null>(null)
 const sauvegarde = ref<'ok' | 'echec' | null>(null)
 const article = shallowRef<Article | null>(null)
@@ -37,16 +40,18 @@ function declarer() {
 }
 
 // Autre dossier : on repart de zéro (synchrone, pour que ouvrir() puisse ensuite poser la plateforme tapée)
-watch(code, () => { plateforme.value = null; role.value = null; resultat.value = null; article.value = null; intitule.value = ''; categorie.value = ''; nombre.value = 1; devinee.value = choixManuel.value = false }, { flush: 'sync' })
+watch(code, () => { plateforme.value = null; role.value = roleDemande(); resultat.value = null; article.value = null; intitule.value = ''; categorie.value = ''; nombre.value = 1; devinee.value = choixManuel.value = false }, { flush: 'sync' })
 
 async function ouvrir() {
   const c = codeFromText(saisie.value)
   erreur.value = !c
   if (!c) return
-  await router.replace({ path: '/d/' + c, query: { m: '1' } })
+  await router.replace({ path: '/d/' + c, query: { ...route.query, m: '1' } })
   plateforme.value = plateformeDuTexte(saisie.value)
 }
-const creerCode = () => router.push({ path: '/d/' + newCode(), query: { m: '1' } })
+// QR lu dans l'application : code imprimé, donc pas de mode « code écrit ».
+const scanne = (c: string) => { scanner.value = false; router.replace({ path: '/d/' + c, query: { ...route.query, m: undefined } }) }
+const creerCode = () => router.push({ path: '/d/' + newCode(), query: { ...route.query, m: '1' } })
 function recommencer() { resultat.value = null; role.value = null; article.value = null }
 // Rangée dans la galerie dès la fin : un onglet fermé ne perd plus la prise. Un échec ne bloque pas le résultat.
 function fin(r: ResultatCapture) {
@@ -58,15 +63,18 @@ function fin(r: ResultatCapture) {
 
 <template>
   <section v-if="!code">
-    <h1>Photographier un colis</h1>
-    <p>Scannez le QR LibelCheck du colis avec l'appareil photo du téléphone, ou tapez le code écrit dessous.</p>
+    <h1>{{ roleDemande() === 'acheteur' ? 'Je reçois un colis' : roleDemande() === 'vendeur' ? "J'envoie un colis" : 'Photographier un colis' }}</h1>
+    <p v-if="roleDemande() === 'acheteur'">Scannez le QR LibelCheck collé sur le colis, ou tapez le code écrit dessus.</p>
+    <p v-else>Scannez le QR LibelCheck que vous avez collé sur le colis, ou tapez son code.</p>
+    <ScannerQR v-if="scanner" @code="scanne" @fermer="scanner = false" />
+    <div v-else class="big"><button type="button" @click="scanner = true">Scanner le QR du colis</button></div>
     <form class="row" @submit.prevent="ouvrir">
       <label for="code">Code du colis</label>
       <input id="code" v-model="saisie" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <button>Ouvrir</button>
     </form>
     <p v-if="erreur" class="warn" role="alert">Code invalide : 6 caractères (ex. K7MX4P ou VIN-K7MX4P), sans 0, O, 1, I ni L.</p>
-    <div class="sans-qr">
+    <div v-if="roleDemande() !== 'acheteur'" class="sans-qr">
       <p><b>Vous envoyez un colis sans QR imprimé ?</b> Créez un code : vous l'écrirez au feutre, en gros, sur la fermeture du colis. L'acheteur le tapera ici à la réception.</p>
       <button type="button" class="alt" @click="creerCode">Créer un code</button>
     </div>

@@ -8,8 +8,8 @@ import Installer from '../components/Installer.vue'
   <p class="lead">Colis vide, article échangé, « pas reçu comme ça » : photographiez l'emballage avant l'envoi et l'ouverture à la réception. En cas de litige, vous avez un certificat PDF à joindre, avec des photos impossibles à retoucher sans que ça se voie.</p>
   <Installer />
   <nav class="cards">
-    <RouterLink to="/d"><b>Je vends</b><span>Photographier l'emballage de mon colis, avec ou sans QR imprimé</span></RouterLink>
-    <RouterLink to="/d"><b>Je reçois un colis</b><span>Scanner le QR du colis avec l'appareil photo, ou taper le code écrit dessus</span></RouterLink>
+    <RouterLink :to="{ path: '/d', query: { r: 'vendeur' } }"><b>Je vends</b><span>Photographier l'emballage de mon colis, avec ou sans QR imprimé</span></RouterLink>
+    <RouterLink :to="{ path: '/d', query: { r: 'acheteur' } }"><b>Je reçois un colis</b><span>Scanner le QR du colis, ou taper le code écrit dessus, puis photographier l'ouverture</span></RouterLink>
     <RouterLink to="/verifier"><b>Je vérifie un dossier</b><span>Pour l'acheteur ou la plateforme : contrôler un certificat PDF</span></RouterLink>
   </nav>
   <h2>Comment ça marche</h2>
