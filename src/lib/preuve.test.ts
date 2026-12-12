@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { codeFromText, conformite, linkHash, newCode, nomDossier, plateformeDuTexte, sha256Hex, signLink, verifyChain, type Etape, type Maillon } from './preuve'
+import { codeFromText, conformite, enteteHash, linkHash, newCode, nomDossier, plateformeDuTexte, sha256Hex, signLink, verifyChain, type Etape, type Maillon } from './preuve'
 
 test('newCode : 6 caractères lisibles, différents à chaque appel', () => {
   const codes = new Set(Array.from({ length: 500 }, newCode))
@@ -38,9 +38,9 @@ test('sha256Hex : empreinte connue de « abc »', async () => {
 })
 
 // Construit une chaîne de n photos signée comme le fait la capture.
-async function chaine(n: number) {
+async function chaine(n: number, h0 = 'a'.repeat(64)) {
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
-  const cert = { h0: 'a'.repeat(64), installation: { cle_publique: await crypto.subtle.exportKey('jwk', keys.publicKey) }, photos: [] as (Maillon & { maillon: string; signature: string })[] }
+  const cert = { h0, installation: { cle_publique: await crypto.subtle.exportKey('jwk', keys.publicKey) }, photos: [] as (Maillon & { maillon: string; signature: string })[] }
   let prev = cert.h0
   for (let i = 0; i < n; i++) {
     const p: Maillon = { rang: i + 1, etape: 'étape ' + i, sha256: String(i).repeat(64), heure_tel: `2026-12-12T12:00:0${i}.000Z`, chrono_ms: i * 5000, qr: null }
@@ -74,6 +74,29 @@ describe('verifyChain', () => {
     const cert = await chaine(2), autre = await chaine(2)
     cert.installation = autre.installation
     expect((await verifyChain(cert))[0]).toMatch(/signature/)
+  })
+})
+
+describe('en-tête signé', () => {
+  const entete = {
+    alea: 'b'.repeat(64), dossier: 'AB23CD', plateforme: 'vinted', role: 'vendeur',
+    article: { intitule: 'Jean Levi\'s 501', categorie: 'jean', nombre: 1, poids_attendu_g: [430, 1300] },
+  } as const
+
+  test('accepté intact, refusé si l\'article, le côté ou le dossier change', async () => {
+    const cert = { ...entete, ...await chaine(2, await enteteHash(entete)) }
+    expect(await verifyChain(cert)).toEqual([])
+    expect((await verifyChain({ ...cert, article: { ...entete.article, categorie: 'tshirt' } }))[0]).toMatch(/en-tête/)
+    expect((await verifyChain({ ...cert, article: { ...entete.article, poids_attendu_g: [100, 200] } }))[0]).toMatch(/en-tête/)
+    expect((await verifyChain({ ...cert, role: 'acheteur' }))[0]).toMatch(/en-tête/)
+    expect((await verifyChain({ ...cert, dossier: 'K7MX4P' }))[0]).toMatch(/en-tête/)
+  })
+
+  test('acheteur sans article : en-tête signé aussi', async () => {
+    const e = { alea: 'c'.repeat(64), dossier: 'AB23CD', plateforme: 'vinted', role: 'acheteur' } as const
+    const cert = { ...e, ...await chaine(1, await enteteHash(e)) }
+    expect(await verifyChain(cert)).toEqual([])
+    expect((await verifyChain({ ...cert, plateforme: 'leboncoin' }))[0]).toMatch(/en-tête/)
   })
 })
 

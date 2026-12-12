@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { BORNES, ETAPES } from '../lib/etapes'
-import { conformite, linkHash, nomDossier, randomHex, sha256Hex, signLink, type Certificat, type Maillon, type PhotoCertifiee, type Plateforme, type Role } from '../lib/preuve'
+import { conformite, enteteHash, linkHash, nomDossier, randomHex, sha256Hex, signLink, type Article, type Certificat, type Maillon, type PhotoCertifiee, type Plateforme, type Role } from '../lib/preuve'
 import { cleInstallation, lireQR, stockagePersistant, type CleInstallation, type ResultatCapture } from '../lib/navigateur'
 
-const props = defineProps<{ code: string; plateforme: Plateforme; role: Role }>()
+const props = defineProps<{ code: string; plateforme: Plateforme; role: Role; article?: Article }>()
 const emit = defineEmits<{ fin: [ResultatCapture] }>()
 
 type Prise = PhotoCertifiee & { blob: Blob; url: string }
@@ -18,8 +18,9 @@ const idx = ref(0), reprises = ref(0), occupe = ref(false), clic = ref(false), m
 const message = ref({ texte: '', classe: 'note' })
 let stream: MediaStream | undefined, tick = 0, persistant = false
 
-// H0 : sans serveur, tiré ici. En production, le serveur l'envoie signé avec son heure au scan du QR.
-const h0 = randomHex(), t0 = performance.now(), debut = new Date().toISOString()
+// H0 couvre l'en-tête (enteteHash) ; sans serveur, l'aléa est tiré ici. En production, le serveur l'envoie signé avec son heure au scan du QR.
+const alea = randomHex(), t0 = performance.now(), debut = new Date().toISOString()
+let h0 = ''
 const ms = () => Math.round(performance.now() - t0)
 
 const etape = computed(() => etapes[idx.value])
@@ -48,7 +49,9 @@ function basculer() { facing.value = facing.value === 'user' ? 'environment' : '
 onMounted(async () => {
   camera()
   tick = window.setInterval(() => (maintenant.value = ms()), 1000)
-  ;[cle.value, persistant] = await Promise.all([cleInstallation(), stockagePersistant()])
+  let k: CleInstallation
+  ;[k, persistant, h0] = await Promise.all([cleInstallation(), stockagePersistant(), enteteHash({ alea, dossier: props.code, plateforme: props.plateforme, role: props.role, article: props.article })])
+  cle.value = k // le bouton de prise attend la clé, donc H0 aussi
 })
 onBeforeUnmount(() => { clearInterval(tick); stream?.getTracks().forEach(t => t.stop()) })
 
@@ -106,7 +109,8 @@ async function terminer() {
   const cert: Certificat = {
     application: 'LibelCheck', version: 'prototype-2-pwa',
     avertissement: 'Prototype sans serveur : H0 et les heures viennent du téléphone, rien n\'est horodaté par un tiers.',
-    dossier: props.code, plateforme: props.plateforme, role: props.role, debut, fin: new Date().toISOString(), h0,
+    dossier: props.code, plateforme: props.plateforme, role: props.role, debut, fin: new Date().toISOString(), h0, alea,
+    ...(props.article && { article: props.article }),
     installation: {
       empreinte: (await sha256Hex(new Blob([spki]))).slice(0, 16),
       cle_publique: await crypto.subtle.exportKey('jwk', k.keys.publicKey),

@@ -13,6 +13,8 @@ export interface Maillon {
   qr: string | null // code lu sur la photo, celui du dossier ou un autre
 }
 export interface PhotoCertifiee extends Maillon { maillon: string; signature: string; taille: number; resolution: string; fichier: string }
+/** Ce que le vendeur déclare envoyer ; la fourchette est figée à la prise (poids.ts peut évoluer). */
+export interface Article { intitule: string; categorie: string; nombre: number; poids_attendu_g: readonly [number, number] | null }
 export interface Conformite { niveau: 'complet' | 'partiel' | 'faible'; raisons: string[] }
 export interface Certificat {
   application: 'LibelCheck'
@@ -24,6 +26,8 @@ export interface Certificat {
   debut: string
   fin: string
   h0: string
+  alea?: string // absent des certificats d'avant l'en-tête signé
+  article?: Article // vendeur seulement
   installation: { empreinte: string; cle_publique: JsonWebKey; cle_ephemere: boolean; stockage_persistant: boolean }
   bornes_ecarts_s: Bornes
   reprises: number
@@ -90,11 +94,22 @@ export async function signLink(privateKey: CryptoKey, maillon: string): Promise<
   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign(ECDSA, privateKey, enc(maillon)))))
 }
 
-type ChaineSignee = Pick<Certificat, 'h0'> & { installation: { cle_publique: JsonWebKey }; photos: (Maillon & { maillon: string; signature: string })[] }
+type Entete = { alea: string; dossier: string; plateforme?: string; role: string; article?: Article }
+
+/**
+ * H0, point de départ de la chaîne signée : il couvre l'en-tête. Changer le dossier, la plateforme,
+ * le côté ou l'article déclaré change H0, donc casse le premier maillon signé.
+ */
+export const enteteHash = (e: Entete) =>
+  sha256Hex(new Blob([JSON.stringify([e.alea, e.dossier, e.plateforme ?? null, e.role, e.article ?? null])]))
+
+type ChaineSignee = Pick<Certificat, 'h0'> & Partial<Entete> & { installation: { cle_publique: JsonWebKey }; photos: (Maillon & { maillon: string; signature: string })[] }
 
 /** Liste des problèmes : vide si la chaîne est intacte et signée par la clé du certificat. */
 export async function verifyChain(cert: ChaineSignee): Promise<string[]> {
   const key = await crypto.subtle.importKey('jwk', cert.installation.cle_publique, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
+  // Sans aléa (certificat ancien), l'en-tête n'est pas signé : seules les photos le sont.
+  if (cert.alea !== undefined && await enteteHash(cert as Entete) !== cert.h0) return ['en-tête modifié : dossier, plateforme, côté ou article déclaré']
   let prev = cert.h0
   for (const p of cert.photos) {
     if (await linkHash(prev, p) !== p.maillon) return [`photo ${p.rang} : la chaîne est cassée (photo modifiée, retirée ou déplacée)`]

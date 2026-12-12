@@ -1,6 +1,7 @@
 // Certificat PDF : lisible par une personne, et vérifiable. Les photos y sont intégrées sans réencodage
 // (flux DCTDecode = octets du JPEG d'origine) et le certificat technique y est joint en pièce jointe.
 import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib'
+import { formatPoids, nomCategorie } from './poids'
 import { nomDossier, PLATEFORMES, type Certificat } from './preuve'
 
 const NAVY = rgb(11 / 255, 25 / 255, 44 / 255), CYAN = rgb(0, 210 / 255, 196 / 255), GRIS = rgb(0.39, 0.45, 0.55)
@@ -66,8 +67,25 @@ export async function creerPdf(cert: Certificat, photos: Uint8Array[], opts: { u
   for (const r of raisons) { page.drawText(r, { x: M + 18, y: y - 10, size: 10, font: f, color: NAVY }); y -= 13.5 }
   y -= 22
 
+  // Article déclaré (vendeur) : texte d'abord, cadre ensuite, car sa hauteur dépend du nombre de lignes
+  if (cert.article) {
+    const a = cert.article, pa = a.poids_attendu_g, haut = y
+    y -= 12
+    texte('Article déclaré', M + 18, 12, { font: fb })
+    texte(`${a.intitule} (${a.nombre} × ${nomCategorie(a.categorie)})`, M + 18, 11)
+    if (pa) {
+      texte(`Poids attendu du colis : entre ${formatPoids(pa[0])} et ${formatPoids(pa[1])}, emballage compris.`, M + 18, 11, { font: fb })
+      texte('Un colis nettement plus léger sur le suivi du transporteur signale un colis vide ou incomplet. Fourchette indicative selon la catégorie, pas une pesée.', M + 18, 9, { color: GRIS })
+    } else texte('Pas de poids attendu pour cette catégorie.', M + 18, 9, { color: GRIS })
+    y -= 6
+    page.drawRectangle({ x: M, y, width: W - 2 * M, height: haut - y, borderColor: NAVY, borderWidth: 1 })
+    page.drawRectangle({ x: M, y, width: 6, height: haut - y, color: NAVY })
+    y -= 22
+  }
+
   // Photos, deux par ligne
-  const gap = 16, cw = (W - 2 * M - gap) / 2, ih = 170, ch = ih + 50
+  // Photos moins hautes avec l'encadré article : 4 photos et « Comment vérifier » tiennent encore en page 1.
+  const gap = 16, cw = (W - 2 * M - gap) / 2, ih = cert.article ? 145 : 170, ch = ih + 50
   for (let i = 0; i < cert.photos.length; i++) {
     const p = cert.photos[i], col = i % 2
     if (col === 0 && y - ch < 110) nouvellePage()

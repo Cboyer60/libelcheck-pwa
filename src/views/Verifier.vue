@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { formatPoids, nomCategorie } from '../lib/poids'
 import { nomDossier, sha256Hex, verifyChain, type Certificat, type PhotoCertifiee } from '../lib/preuve'
 
 interface Bilan { ok: boolean; titre: string; detail: string }
@@ -110,6 +111,10 @@ const niveau = computed(() => cert.value?.conformite?.niveau)
       <p>{{ bilan.detail }}</p>
       <dl v-if="cert">
         <dt>Dossier</dt><dd><span class="code">{{ nomDossier(cert.dossier, cert.plateforme) }}</span> · côté {{ cert.role }}</dd>
+        <template v-if="cert.article">
+          <dt>Article déclaré</dt>
+          <dd>{{ cert.article.intitule }} ({{ cert.article.nombre }} × {{ nomCategorie(cert.article.categorie) }})<template v-if="cert.article.poids_attendu_g"><br>Colis attendu entre {{ formatPoids(cert.article.poids_attendu_g[0]) }} et {{ formatPoids(cert.article.poids_attendu_g[1]) }} : à comparer au poids du transporteur</template></dd>
+        </template>
         <dt>Pris le</dt><dd>{{ date(cert.debut) }}</dd>
         <dt>Téléphone</dt><dd class="hash">{{ cert.installation.empreinte }}</dd>
         <dt>Conformité</dt><dd><span class="niveau" :class="niveau">{{ niveau }}</span></dd>
