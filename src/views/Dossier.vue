@@ -2,7 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { codeFromText, nomDossier, plateformeDuTexte, PLATEFORMES, type Article, type Plateforme, type Role } from '../lib/preuve'
-import { CATEGORIES, formatPoids, poidsAttendu } from '../lib/poids'
+import { CATEGORIES, devinerCategorie, formatPoids, GROUPES, poidsAttendu } from '../lib/poids'
 import Capture from '../components/Capture.vue'
 import type { ResultatCapture } from '../lib/navigateur'
 import Resultat from '../components/Resultat.vue'
@@ -18,6 +18,16 @@ const sauvegarde = ref<'ok' | 'echec' | null>(null)
 const article = shallowRef<Article | null>(null)
 const intitule = ref(''), categorie = ref(''), nombre = ref(1)
 const attendu = computed(() => categorie.value && poidsAttendu(categorie.value, nombre.value))
+const parGroupe = GROUPES.map(g => [g, Object.entries(CATEGORIES).filter(([, c]) => c.groupe === g)] as const)
+
+// La catégorie suit l'intitulé tant que le vendeur ne l'a pas choisie lui-même.
+const devinee = ref(false), choixManuel = ref(false)
+watch(intitule, v => {
+  if (choixManuel.value) return
+  const d = devinerCategorie(v)
+  if (d) { categorie.value = d; devinee.value = true } else if (devinee.value) { categorie.value = ''; devinee.value = false }
+})
+function choisirCategorie() { choixManuel.value = true; devinee.value = false }
 
 function declarer() {
   const n = Math.min(50, Math.max(1, Math.round(nombre.value) || 1))
@@ -25,7 +35,7 @@ function declarer() {
 }
 
 // Autre dossier : on repart de zéro (synchrone, pour que ouvrir() puisse ensuite poser la plateforme tapée)
-watch(code, () => { plateforme.value = null; role.value = null; resultat.value = null; article.value = null; intitule.value = ''; categorie.value = ''; nombre.value = 1 }, { flush: 'sync' })
+watch(code, () => { plateforme.value = null; role.value = null; resultat.value = null; article.value = null; intitule.value = ''; categorie.value = ''; nombre.value = 1; devinee.value = choixManuel.value = false }, { flush: 'sync' })
 
 async function ouvrir() {
   const c = codeFromText(saisie.value)
@@ -52,12 +62,17 @@ function fin(r: ResultatCapture) {
       <input id="code" v-model="saisie" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <button>Ouvrir</button>
     </form>
-    <p v-if="erreur" class="warn">Code invalide : 6 caractères (ex. K7MX4P ou VIN-K7MX4P), sans 0, O, 1, I ni L.</p>
+    <p v-if="erreur" class="warn" role="alert">Code invalide : 6 caractères (ex. K7MX4P ou VIN-K7MX4P), sans 0, O, 1, I ni L.</p>
   </section>
 
   <section v-else-if="!plateforme">
     <h1>Dossier <span class="code">{{ code }}</span></h1>
-    <p>Sur quelle plateforme a eu lieu la vente ?</p>
+    <div class="protege">
+      <p><b>Ce colis est protégé par LibelCheck.</b></p>
+      <p><b>Vous le recevez ?</b> Photographiez son ouverture : 1 minute, gratuit, sans compte. Vos photos vous protègent si le colis est vide ou l'article différent.</p>
+      <p><b>Vous l'envoyez ?</b> Photographiez l'emballage pour vous protéger d'un faux litige.</p>
+    </div>
+    <p>Pour commencer : sur quelle plateforme a eu lieu la vente ?</p>
     <div class="big">
       <button v-for="id in (Object.keys(PLATEFORMES) as Plateforme[])" :key="id" type="button" @click="plateforme = id">{{ PLATEFORMES[id].nom }}</button>
     </div>
@@ -65,6 +80,7 @@ function fin(r: ResultatCapture) {
 
   <section v-else-if="!role">
     <h1>Dossier <span class="code">{{ nomDossier(code, plateforme) }}</span></h1>
+    <button type="button" class="lien" @click="plateforme = null">← Changer de plateforme</button>
     <p>Qui êtes-vous ?</p>
     <div class="big">
       <button type="button" @click="role = 'vendeur'">J'emballe ce colis (vendeur)</button>
@@ -75,15 +91,19 @@ function fin(r: ResultatCapture) {
 
   <section v-else-if="role === 'vendeur' && !article">
     <h1>Ce que vous envoyez</h1>
+    <button type="button" class="lien" @click="role = null">← Retour</button>
     <p>Ces informations figurent sur le certificat. En cas de litige, la plateforme peut comparer le poids attendu à celui enregistré par le transporteur.</p>
     <form class="article" @submit.prevent="declarer">
       <label for="intitule">Intitulé de l'annonce</label>
       <input id="intitule" v-model="intitule" type="text" maxlength="120" required placeholder="Ex. Jean Levi's 501 taille 32">
       <label for="categorie">Catégorie</label>
-      <select id="categorie" v-model="categorie" required>
+      <select id="categorie" v-model="categorie" required aria-describedby="devinee" @change="choisirCategorie">
         <option value="" disabled>Choisir…</option>
-        <option v-for="(c, id) in CATEGORIES" :key="id" :value="id">{{ c.nom }}</option>
+        <optgroup v-for="[g, cats] in parGroupe" :key="g" :label="g">
+          <option v-for="[id, c] in cats" :key="id" :value="id">{{ c.nom }}</option>
+        </optgroup>
       </select>
+      <p v-if="devinee" id="devinee" class="note">Devinée d'après l'intitulé : changez-la si elle ne convient pas.</p>
       <label for="nombre">Nombre d'articles</label>
       <input id="nombre" v-model.number="nombre" type="number" min="1" max="50" required inputmode="numeric">
       <p v-if="attendu" class="note" aria-live="polite">Poids attendu du colis : entre {{ formatPoids(attendu[0]) }} et {{ formatPoids(attendu[1]) }}, emballage compris.</p>
@@ -98,6 +118,9 @@ function fin(r: ResultatCapture) {
 
 <style scoped>
 .article{display:grid;gap:6px;max-width:480px}
+.article .note{margin:0}
+.protege{background:var(--slate);border-left:5px solid var(--cyan);border-radius:12px;padding:12px 16px;margin:12px 0 16px}
+.protege p{margin:.3em 0}
 .article label{font-weight:700;color:var(--navy);margin-top:8px}
 .article input,.article select{font:17px system-ui,sans-serif;letter-spacing:normal;text-transform:none;width:auto;padding:12px;border:2px solid var(--rule);border-radius:10px;background:#fff;color:var(--ink)}
 .article input:focus,.article select:focus{outline:3px solid var(--coral);outline-offset:1px}

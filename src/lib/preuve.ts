@@ -16,6 +16,7 @@ export interface PhotoCertifiee extends Maillon { maillon: string; signature: st
 /** Ce que le vendeur déclare envoyer ; la fourchette est figée à la prise (poids.ts peut évoluer). */
 export interface Article { intitule: string; categorie: string; nombre: number; poids_attendu_g: readonly [number, number] | null }
 export interface Conformite { niveau: 'complet' | 'partiel' | 'faible'; raisons: string[] }
+export const NIVEAUX: Record<Conformite['niveau'], string> = { complet: 'Conformité complète', partiel: 'Conformité partielle', faible: 'Conformité faible' }
 export interface Certificat {
   application: 'LibelCheck'
   version: string

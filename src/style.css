@@ -22,12 +22,14 @@ a{color:var(--cyan-ink)}
 header.top{background:var(--navy);border-bottom:1px solid var(--navy-2);padding-top:env(safe-area-inset-top)}
 header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:60px;padding-block:8px}
 .logo img{height:28px;width:auto;display:block}
-.retour{color:var(--on-navy);font-weight:600;font-size:15px;text-decoration:none}
+.retour{color:var(--on-navy);font-weight:600;font-size:15px;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:0 4px}
 .retour:hover{color:#fff}
 
 button,.btn{font:700 17px system-ui,sans-serif;border:2px solid transparent;border-radius:12px;padding:13px 18px;min-height:52px;background:var(--cyan);color:var(--navy);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;text-align:center}
 button:hover,.btn:hover{filter:brightness(1.06)}
 button:active,.btn:active{transform:translateY(1px)}
+/* Bouton d'allure lien : retours discrets, cible tactile de 44 px */
+button.lien{background:none;border:0;padding:0;min-height:44px;color:var(--cyan-ink);font-weight:600;font-size:16px;text-decoration:underline}
 button.alt,.btn.alt{background:var(--slate);color:var(--navy);border-color:var(--rule)}
 button:disabled{opacity:.45;cursor:default;filter:none;transform:none}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
@@ -55,6 +57,7 @@ input[type=text]:focus{border-color:var(--cyan)}
 .imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .imgs figure{margin:0;font-size:13px;color:var(--mute)}
 .imgs img{width:100%;border-radius:8px;display:block}
+.imgs figcaption a{display:inline-flex;align-items:center;min-height:44px}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:10px 0;padding:14px 16px;background:var(--slate);border-radius:12px}
 dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
 .hash{font:13px ui-monospace,monospace}

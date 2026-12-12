@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import Resultat from '../components/Resultat.vue'
 import { lister, supprimer, type DossierEnregistre } from '../lib/galerie'
 import type { ResultatCapture } from '../lib/navigateur'
-import { nomDossier } from '../lib/preuve'
+import { nomDossier, NIVEAUX } from '../lib/preuve'
 
 const dossiers = shallowRef<DossierEnregistre[] | null>(null)
 const vignettes = new Map<string, string>()
@@ -11,7 +11,6 @@ const erreur = ref(false)
 const ouvert = shallowRef<{ id: string; resultat: ResultatCapture } | null>(null)
 
 const date = (iso: string) => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
-const NIVEAU = { complet: 'Conformité complète', partiel: 'Conformité partielle', faible: 'Conformité faible' }
 
 function liberer() { vignettes.forEach(u => URL.revokeObjectURL(u)); vignettes.clear() }
 async function charger() {
@@ -44,11 +43,9 @@ async function effacer() {
 
 <template>
   <template v-if="ouvert">
-    <div class="row">
-      <button type="button" class="alt" @click="ouvert = null">← Mes dossiers</button>
-      <button type="button" class="alt danger" @click="effacer">Supprimer du téléphone</button>
-    </div>
+    <button type="button" class="lien" @click="ouvert = null">← Mes dossiers</button>
     <Resultat :key="ouvert.id" :resultat="ouvert.resultat" galerie />
+    <p class="supprimer"><button type="button" class="lien danger" @click="effacer">Supprimer ce dossier du téléphone</button></p>
   </template>
 
   <template v-else>
@@ -65,8 +62,9 @@ async function effacer() {
           <img v-if="vignettes.has(d.id)" :src="vignettes.get(d.id)" alt="">
           <span>
             <b><span class="code">{{ nomDossier(d.cert.dossier, d.cert.plateforme) }}</span> · {{ d.cert.role === 'vendeur' ? 'Vendeur' : 'Acheteur' }}</b>
+            <small v-if="d.cert.article" class="intitule">{{ d.cert.article.intitule }}</small>
             <small>{{ date(d.cert.debut) }} · {{ d.cert.photos.length }} photo{{ d.cert.photos.length > 1 ? 's' : '' }}</small>
-            <small class="niveau" :class="d.cert.conformite.niveau">{{ NIVEAU[d.cert.conformite.niveau] }}</small>
+            <small class="niveau" :class="d.cert.conformite.niveau">{{ NIVEAUX[d.cert.conformite.niveau] }}</small>
           </span>
         </button>
       </li>
@@ -83,4 +81,6 @@ async function effacer() {
 .niveau.complet{color:var(--green-ink)}
 .niveau.partiel,.niveau.faible{color:var(--warn)}
 .danger{color:#C93C3C}
+.supprimer{margin-top:28px;padding-top:12px;border-top:1px solid var(--rule)}
+.liste .intitule{color:var(--ink);overflow-wrap:anywhere}
 </style>

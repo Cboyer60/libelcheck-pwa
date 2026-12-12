@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { formatPoids, nomCategorie } from '../lib/poids'
-import { nomDossier, sha256Hex, verifyChain, type Certificat, type PhotoCertifiee } from '../lib/preuve'
+import { nomDossier, NIVEAUX, sha256Hex, verifyChain, type Certificat, type PhotoCertifiee } from '../lib/preuve'
 
 interface Bilan { ok: boolean; titre: string; detail: string }
 interface LignePhoto { nom: string; url: string; hash: string; trouvee?: PhotoCertifiee }
@@ -22,6 +22,7 @@ async function choisirCertificat(e: Event) {
   if (!f) return
   certNom.value = f.name
   cert.value = null
+  bilan.value = null // sinon le verdict du fichier précédent reste affiché pendant la vérification
   libererImages()
   estPdf.value = false
   enCours.value = true
@@ -116,10 +117,10 @@ const niveau = computed(() => cert.value?.conformite?.niveau)
           <dd>{{ cert.article.intitule }} ({{ cert.article.nombre }} × {{ nomCategorie(cert.article.categorie) }})<template v-if="cert.article.poids_attendu_g"><br>Colis attendu entre {{ formatPoids(cert.article.poids_attendu_g[0]) }} et {{ formatPoids(cert.article.poids_attendu_g[1]) }} : à comparer au poids du transporteur</template></dd>
         </template>
         <dt>Pris le</dt><dd>{{ date(cert.debut) }}</dd>
-        <dt>Téléphone</dt><dd class="hash">{{ cert.installation.empreinte }}</dd>
-        <dt>Conformité</dt><dd><span class="niveau" :class="niveau">{{ niveau }}</span></dd>
+        <dt>Conformité</dt><dd><span class="niveau" :class="niveau">{{ niveau && NIVEAUX[niveau] }}</span></dd>
       </dl>
       <ul v-if="cert?.conformite.raisons.length" class="raisons"><li v-for="r in cert.conformite.raisons" :key="r">{{ r }}</li></ul>
+      <details v-if="cert" class="tech"><summary>Téléphone qui a signé</summary><span class="hash">{{ cert.installation.empreinte }}</span></details>
     </div>
   </section>
 
@@ -156,6 +157,8 @@ const niveau = computed(() => cert.value?.conformite?.niveau)
 </template>
 
 <style scoped>
+.tech{margin-top:.6em;font-size:14px}
+.tech summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mute)}
 .lead{font-size:18px}
 .depots{display:grid;gap:12px;margin:20px 0}
 .depot{position:relative;display:flex;gap:14px;align-items:center;padding:16px 18px;border:2px dashed var(--rule);border-radius:14px;background:var(--slate);cursor:pointer}

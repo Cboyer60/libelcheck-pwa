@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { BORNES, ETAPES } from '../lib/etapes'
 import { conformite, enteteHash, linkHash, nomDossier, randomHex, sha256Hex, signLink, type Article, type Certificat, type Maillon, type PhotoCertifiee, type Plateforme, type Role } from '../lib/preuve'
 import { cleInstallation, lireQR, stockagePersistant, type CleInstallation, type ResultatCapture } from '../lib/navigateur'
@@ -16,7 +17,7 @@ const cle = shallowRef<CleInstallation>()
 const photos = shallowRef<Prise[]>([])
 const idx = ref(0), reprises = ref(0), occupe = ref(false), clic = ref(false), maintenant = ref(0)
 const message = ref({ texte: '', classe: 'note' })
-let stream: MediaStream | undefined, tick = 0, persistant = false
+let stream: MediaStream | undefined, tick = 0, persistant = false, verrou: WakeLockSentinel | undefined
 
 // H0 couvre l'en-tête (enteteHash) ; sans serveur, l'aléa est tiré ici. En production, le serveur l'envoie signé avec son heure au scan du QR.
 const alea = randomHex(), t0 = performance.now(), debut = new Date().toISOString()
@@ -46,18 +47,37 @@ async function camera() {
 }
 function basculer() { facing.value = facing.value === 'user' ? 'environment' : 'user'; camera() }
 
+// Écran allumé pendant la prise ; le navigateur rend le verrou quand l'appli passe en arrière-plan.
+const garderEveil = () => navigator.wakeLock?.request('screen').then(v => (verrou = v), () => {})
+// Retour dans l'appli (bordereau cherché ailleurs, mise en veille) : le flux vidéo est souvent mort, on le relance.
+function auRetour() { if (document.visibilityState === 'visible') { camera(); garderEveil() } }
+// Quitter la prise perd les photos : on demande d'abord (onglet fermé, lien Accueil, bouton retour).
+const avertir = (e: BeforeUnloadEvent) => { if (photos.value.length) e.preventDefault() }
+const photosPrises = (n: number) => n > 1 ? `Les ${n} photos déjà prises seront perdues.` : 'La photo déjà prise sera perdue.'
+onBeforeRouteLeave(() => !photos.value.length || confirm(`Quitter maintenant ? ${photosPrises(photos.value.length)}`))
+
 onMounted(async () => {
   camera()
+  garderEveil()
+  document.addEventListener('visibilitychange', auRetour)
+  addEventListener('beforeunload', avertir)
   tick = window.setInterval(() => (maintenant.value = ms()), 1000)
   let k: CleInstallation
   ;[k, persistant, h0] = await Promise.all([cleInstallation(), stockagePersistant(), enteteHash({ alea, dossier: props.code, plateforme: props.plateforme, role: props.role, article: props.article })])
   cle.value = k // le bouton de prise attend la clé, donc H0 aussi
 })
-onBeforeUnmount(() => { clearInterval(tick); stream?.getTracks().forEach(t => t.stop()) })
+onBeforeUnmount(() => {
+  clearInterval(tick); stream?.getTracks().forEach(t => t.stop()); verrou?.release()
+  document.removeEventListener('visibilitychange', auRetour); removeEventListener('beforeunload', avertir)
+})
 
 async function prendre() {
   const v = video.value, e = etape.value
-  if (occupe.value || !cle.value || !v?.videoWidth || !e) return
+  if (occupe.value || !cle.value || !e) return
+  if (!v?.videoWidth) {
+    message.value = { texte: 'La caméra ne répond pas : relance en cours, réessayez dans un instant.', classe: 'warn' }
+    return void camera()
+  }
   // Heures relevées avant tout calcul : c'est l'instant de la prise.
   const chrono_ms = ms(), heure_tel = new Date().toISOString()
   const c = document.createElement('canvas')
@@ -105,6 +125,8 @@ function reprendre() {
 async function terminer() {
   const k = cle.value
   if (!k) return
+  const manquantes = etapes.filter(e => !e.facultatif && !photos.value.some(p => p.etape === e.texte))
+  if (manquantes.length && !confirm(`${manquantes.length > 1 ? `Il manque ${manquantes.length} photos demandées` : 'Il manque une photo demandée'} :\n- ${manquantes.map(e => e.texte).join('\n- ')}\n\nTerminer quand même ? Le dossier sera moins solide en cas de litige.`)) return
   const spki = await crypto.subtle.exportKey('spki', k.keys.publicKey)
   const cert: Certificat = {
     application: 'LibelCheck', version: 'prototype-2-pwa',
@@ -131,7 +153,7 @@ async function terminer() {
     <p class="note">Téléphone en main, caméra arrière. Prenez les photos dans l'ordre, sans traîner : au-delà de {{ BORNES.max }} s entre deux photos, le dossier perd en conformité.</p>
     <p v-if="erreurCam" class="warn">{{ erreurCam }}</p>
     <div id="stage" :class="{ clic }">
-      <video id="preview" ref="video" playsinline muted autoplay :class="{ mirror: facing === 'user' }"></video>
+      <video id="preview" ref="video" playsinline muted autoplay aria-label="Aperçu de la caméra" :class="{ mirror: facing === 'user' }"></video>
     </div>
     <p id="step" aria-live="polite">{{ consigne }}</p>
     <p :class="message.classe" aria-live="polite">{{ message.texte }}</p>
