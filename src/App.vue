@@ -6,6 +6,8 @@ import { pleinEcran } from './lib/ecran'
 
 const route = useRoute(), router = useRouter()
 const accueil = computed(() => route.path === '/')
+// Les écrans d'onglet n'ont pas de retour, comme dans une appli native : seul le parcours Dossier en a un.
+const avecRetour = computed(() => route.path.startsWith('/d'))
 const ONGLETS: { to: string; nom: string; icone: NomIcone }[] = [
   { to: '/', nom: 'Accueil', icone: 'accueil' },
   { to: '/dossiers', nom: 'Dossiers', icone: 'dossiers' },
@@ -18,7 +20,7 @@ const retour = () => (history.state?.back ? router.back() : router.push('/'))
 </script>
 
 <template>
-  <header v-if="!accueil && !pleinEcran" class="barre-haut noprint">
+  <header v-if="avecRetour && !pleinEcran" class="barre-haut noprint">
     <button type="button" class="retour" aria-label="Retour" @click="retour"><Icone nom="retour" :taille="28" /></button>
   </header>
   <main class="ecran" :class="{ accueil, plein: pleinEcran }">

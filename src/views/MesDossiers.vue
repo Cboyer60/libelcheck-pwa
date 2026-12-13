@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Resultat from '../components/Resultat.vue'
 import { lister, supprimer, type DossierEnregistre } from '../lib/galerie'
 import type { ResultatCapture } from '../lib/navigateur'
@@ -9,6 +10,7 @@ const dossiers = shallowRef<DossierEnregistre[] | null>(null)
 const vignettes = new Map<string, string>()
 const erreur = ref(false)
 const ouvert = shallowRef<{ id: string; resultat: ResultatCapture } | null>(null)
+const route = useRoute(), router = useRouter()
 
 const date = (iso: string) => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -24,26 +26,32 @@ async function charger() {
     dossiers.value = []
   }
 }
-onMounted(charger)
 onBeforeUnmount(liberer)
 
+// Dossier ouvert = ?id= dans l'adresse : le retour du téléphone revient à la liste.
 // Resultat libère lui-même les URL des photos quand il disparaît.
-function ouvrir(d: DossierEnregistre) {
-  ouvert.value = { id: d.id, resultat: { cert: d.cert, fichiers: d.photos.map(blob => ({ blob, url: URL.createObjectURL(blob) })) } }
+function afficher() {
+  const d = dossiers.value?.find(d => d.id === route.query.id)
+  ouvert.value = d ? { id: d.id, resultat: { cert: d.cert, fichiers: d.photos.map(blob => ({ blob, url: URL.createObjectURL(blob) })) } } : null
   scrollTo(0, 0)
 }
+onMounted(() => charger().then(afficher))
+watch(() => route.query.id, afficher)
+const ouvrir = (d: DossierEnregistre) => router.push({ query: { id: d.id } })
+// Lien ouvert directement sur un dossier : pas d'historique, on revient à la liste.
+const fermer = () => (history.state?.back ? router.back() : router.replace({ query: {} }))
 async function effacer() {
   const o = ouvert.value
   if (!o || !confirm(`Supprimer le dossier ${nomDossier(o.resultat.cert.dossier, o.resultat.cert.plateforme)} de ce téléphone ? Les photos seront perdues si vous n'avez pas gardé le PDF.`)) return
   await supprimer(o.id)
-  ouvert.value = null
   await charger()
+  fermer()
 }
 </script>
 
 <template>
   <template v-if="ouvert">
-    <button type="button" class="lien" @click="ouvert = null">‹ Mes dossiers</button>
+    <button type="button" class="lien" @click="fermer">‹ Mes dossiers</button>
     <Resultat :key="ouvert.id" :resultat="ouvert.resultat" galerie />
     <p class="supprimer"><button type="button" class="lien danger" @click="effacer">Supprimer ce dossier du téléphone</button></p>
   </template>

@@ -19,6 +19,16 @@ export function rechargerSur(hash: string, force = false): boolean {
 
 export const VERSION = __VERSION__ + (__COMMIT__ ? ` (${__COMMIT__})` : '')
 
+/** La version publiée, si elle diffère de celle qui tourne ; null si à jour, hors ligne ou en développement. */
+export async function versionPubliee(): Promise<string | null> {
+  try {
+    const r = await fetch('./version.json', { cache: 'no-store' })
+    if (!r.ok) return null
+    const v = (await r.json()) as { version: string; commit: string }
+    return v.commit && v.commit !== __COMMIT__ ? `${v.version} (${v.commit})` : null
+  } catch { return null }
+}
+
 /**
  * « Mettre à jour l'application » : retire le service worker et le cache de LibelCheck, puis recharge
  * depuis le réseau. Les dossiers (IndexedDB) et les réglages (localStorage) ne sont pas touchés.

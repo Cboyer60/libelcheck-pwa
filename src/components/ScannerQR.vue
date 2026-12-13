@@ -57,7 +57,7 @@ onBeforeUnmount(() => { pleinEcran.value = false; fini = true; clearTimeout(minu
 
 <style scoped>
 .scanner{position:fixed;inset:0;z-index:20;background:#000;color:#fff;display:flex;flex-direction:column}
-.haut{display:flex;align-items:center;gap:4px;padding:calc(6px + env(safe-area-inset-top)) 12px 6px;font-weight:700;font-size:17px}
+.haut{display:flex;align-items:center;gap:4px;padding:calc(6px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left));font-weight:700;font-size:17px}
 .nu{background:none;border:0;color:#fff;min-width:48px;padding:0}
 .vue{flex:1;position:relative;overflow:hidden}
 .vue video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -67,7 +67,7 @@ onBeforeUnmount(() => { pleinEcran.value = false; fini = true; clearTimeout(minu
 .viseur i:nth-child(2){right:0;top:0;border-width:5px 5px 0 0;border-radius:0 22px 0 0}
 .viseur i:nth-child(3){left:0;bottom:0;border-width:0 0 5px 5px;border-radius:0 0 0 22px}
 .viseur i:nth-child(4){right:0;bottom:0;border-width:0 5px 5px 0;border-radius:0 0 22px 0}
-.consigne{position:absolute;left:16px;right:16px;bottom:20px;margin:0;text-align:center;font-size:16px;font-weight:600}
+.consigne{position:absolute;left:16px;right:16px;bottom:20px;margin:0;text-align:center;font-size:16px;font-weight:600;background:rgba(0,0,0,.6);border-radius:12px;padding:8px 12px}
 .consigne.erreur{top:30%;bottom:auto;color:#FDE68A}
 .bas{padding:14px 16px calc(18px + env(safe-area-inset-bottom))}
 .secours{width:100%;background:#1E293B;color:#fff}

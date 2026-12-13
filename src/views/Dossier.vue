@@ -15,14 +15,18 @@ const route = useRoute(), router = useRouter()
 const code = computed(() => codeFromText(route.params.code))
 // ?m=1 : code tapé ou créé ici, donc écrit à la main sur le colis (pas de QR à lire sur les photos).
 const manuscrit = computed(() => route.query.m === '1')
-// ?r=vendeur ou ?r=acheteur : choix fait sur l'accueil (« Je vends » / « Je reçois »), gardé jusqu'au dossier.
-const roleDemande = (): Role | null => (route.query.r === 'vendeur' || route.query.r === 'acheteur' ? route.query.r : null)
+// Chaque étape est dans l'adresse (?p= plateforme, ?r= rôle, ?a=1 article déclaré) : le bouton retour
+// du téléphone revient à l'étape précédente au lieu de quitter le dossier. ?r= peut venir de l'accueil.
+const plateforme = computed<Plateforme | null>(() => {
+  const p = route.query.p
+  return typeof p === 'string' && Object.hasOwn(PLATEFORMES, p) ? (p as Plateforme) : null
+})
+const role = computed<Role | null>(() => (route.query.r === 'vendeur' || route.query.r === 'acheteur' ? route.query.r : null))
+const avancer = (q: Record<string, string>) => router.push({ query: { ...route.query, ...q } })
 const ordinateur = surOrdinateur()
 const saisie = ref(''), erreur = ref(false)
 // « Je reçois » depuis l'accueil : le scanner s'ouvre tout de suite, la saisie reste en secours.
-const scanner = ref(!code.value && roleDemande() === 'acheteur')
-const plateforme = ref<Plateforme | null>(null)
-const role = ref<Role | null>(roleDemande())
+const scanner = ref(!code.value && role.value === 'acheteur')
 const resultat = shallowRef<ResultatCapture | null>(null)
 const sauvegarde = ref<'ok' | 'echec' | null>(null)
 const article = shallowRef<Article | null>(null)
@@ -42,20 +46,24 @@ function choisirCategorie() { choixManuel.value = true; devinee.value = false }
 function declarer() {
   const n = Math.min(50, Math.max(1, Math.round(nombre.value) || 1))
   article.value = { intitule: intitule.value.trim(), categorie: categorie.value, nombre: n, poids_attendu_g: poidsAttendu(categorie.value, n) }
+  avancer({ a: '1' })
 }
+// Après un rechargement, ?a=1 sans article en mémoire : le formulaire réapparaît.
+const articleValide = computed(() => route.query.a === '1' && !!article.value)
 
-// Autre dossier : on repart de zéro (synchrone, pour que ouvrir() puisse ensuite poser la plateforme tapée)
-watch(code, () => { plateforme.value = null; role.value = roleDemande(); resultat.value = null; article.value = null; intitule.value = ''; categorie.value = ''; nombre.value = 1; devinee.value = choixManuel.value = false }, { flush: 'sync' })
+// Autre dossier : on repart de zéro.
+watch(code, () => { article.value = null; intitule.value = ''; categorie.value = ''; nombre.value = 1; devinee.value = choixManuel.value = false })
+// Retour du téléphone depuis le résultat : on revient à l'étape d'avant (le dossier reste dans « Mes dossiers »).
+watch(() => route.fullPath, () => { resultat.value = null })
 
 async function ouvrir() {
   const c = codeFromText(saisie.value)
   erreur.value = !c
   if (!c) return
-  await router.replace({ path: '/d/' + c, query: { ...route.query, m: '1' } })
-  plateforme.value = plateformeDuTexte(saisie.value)
+  router.push({ path: '/d/' + c, query: { ...route.query, m: '1', p: plateformeDuTexte(saisie.value) ?? undefined } })
 }
 // QR lu dans l'application : code imprimé, donc pas de mode « code écrit ».
-const scanne = (c: string) => { scanner.value = false; router.replace({ path: '/d/' + c, query: { ...route.query, m: undefined } }) }
+const scanne = (c: string) => { scanner.value = false; router.push({ path: '/d/' + c, query: { ...route.query, m: undefined } }) }
 const creerCode = () => router.push({ path: '/d/' + newCode(), query: { ...route.query, m: '1' } })
 // Refaire : même rôle, même article ; le dossier déjà pris reste dans « Mes dossiers ».
 function recommencer() { if (confirm('Refaire toutes les photos ? Le dossier déjà pris reste dans « Mes dossiers ».')) resultat.value = null }
@@ -70,18 +78,18 @@ function fin(r: ResultatCapture) {
 <template>
   <SurTelephone v-if="ordinateur" />
   <section v-else-if="!code">
-    <h1>{{ roleDemande() === 'acheteur' ? 'Je reçois un colis' : roleDemande() === 'vendeur' ? "J'envoie un colis" : 'Photographier un colis' }}</h1>
-    <p v-if="roleDemande() === 'acheteur'">Scannez le QR LibelCheck collé sur le colis, ou tapez le code écrit dessus.</p>
+    <h1>{{ role === 'acheteur' ? 'Je reçois un colis' : role === 'vendeur' ? "J'envoie un colis" : 'Photographier un colis' }}</h1>
+    <p v-if="role === 'acheteur'">Scannez le QR LibelCheck collé sur le colis, ou tapez le code écrit dessus.</p>
     <p v-else>Scannez le QR LibelCheck que vous allez coller sur la fermeture, ou tapez son code.</p>
-    <ScannerQR v-if="scanner" :titre="roleDemande() === 'acheteur' ? 'Je reçois un colis' : 'Scanner le QR du colis'" @code="scanne" @fermer="scanner = false" />
+    <ScannerQR v-if="scanner" :titre="role === 'acheteur' ? 'Je reçois un colis' : 'Scanner le QR du colis'" @code="scanne" @fermer="scanner = false" />
     <div class="big"><button type="button" @click="scanner = true">Scanner le QR du colis</button></div>
-    <form class="row" @submit.prevent="ouvrir">
+    <form class="saisie-code" @submit.prevent="ouvrir">
       <label for="code">Code du colis</label>
       <input id="code" v-model="saisie" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <button>Ouvrir</button>
     </form>
     <p v-if="erreur" class="warn" role="alert">Code invalide : 6 caractères (ex. K7MX4P ou VIN-K7MX4P), sans 0, O, 1, I ni L.</p>
-    <div v-if="roleDemande() !== 'acheteur'" class="sans-qr">
+    <div v-if="role !== 'acheteur'" class="sans-qr">
       <p><b>Vous envoyez un colis sans QR imprimé ?</b> Créez un code : vous l'écrirez au feutre, en gros, sur la fermeture du colis. L'acheteur le tapera ici à la réception.</p>
       <button type="button" class="alt" @click="creerCode">Créer un code</button>
     </div>
@@ -89,31 +97,29 @@ function fin(r: ResultatCapture) {
 
   <section v-else-if="!plateforme">
     <h1>Dossier <span class="code">{{ code }}</span></h1>
-    <div v-if="!roleDemande()" class="protege">
+    <div v-if="!role" class="protege">
       <p><b>Ce colis est protégé par LibelCheck.</b></p>
       <p><b>Vous le recevez ?</b> Photographiez son ouverture : 1 minute, gratuit, sans compte. Vos photos vous protègent si le colis est vide ou l'article différent.</p>
       <p><b>Vous l'envoyez ?</b> Photographiez l'emballage pour vous protéger d'un faux litige.</p>
     </div>
     <p>Pour commencer : sur quelle plateforme a eu lieu la vente ?</p>
     <div class="big">
-      <button v-for="id in (Object.keys(PLATEFORMES) as Plateforme[])" :key="id" type="button" @click="plateforme = id">{{ PLATEFORMES[id].nom }}</button>
+      <button v-for="id in (Object.keys(PLATEFORMES) as Plateforme[])" :key="id" type="button" @click="avancer({ p: id })">{{ PLATEFORMES[id].nom }}</button>
     </div>
   </section>
 
   <section v-else-if="!role">
     <h1>Dossier <span class="code">{{ nomDossier(code, plateforme) }}</span></h1>
-    <button type="button" class="lien" @click="plateforme = null">‹ Changer de plateforme</button>
     <p>Qui êtes-vous ?</p>
     <div class="big">
-      <button type="button" class="choix" @click="role = 'acheteur'"><b>Je reçois ce colis</b><small>Je photographie l'ouverture</small></button>
-      <button type="button" class="choix alt" @click="role = 'vendeur'"><b>J'emballe ce colis</b><small>Je photographie l'emballage</small></button>
+      <button type="button" class="choix" @click="avancer({ r: 'acheteur' })"><b>Je reçois ce colis</b><small>Je photographie l'ouverture</small></button>
+      <button type="button" class="choix alt" @click="avancer({ r: 'vendeur' })"><b>J'emballe ce colis</b><small>Je photographie l'emballage</small></button>
     </div>
     <p class="note">L'acheteur ne paie rien et n'a pas besoin de compte. Ses photos le protègent contre un colis vide ou un mauvais article.</p>
   </section>
 
-  <section v-else-if="role === 'vendeur' && !article">
+  <section v-else-if="role === 'vendeur' && !articleValide">
     <h1>Ce que vous envoyez</h1>
-    <button type="button" class="lien" @click="roleDemande() ? (plateforme = null) : (role = null)">‹ Retour</button>
     <p>Ces informations figurent sur le certificat. En cas de litige, la plateforme peut comparer le poids attendu à celui enregistré par le transporteur.</p>
     <form class="article" @submit.prevent="declarer">
       <label for="intitule">Intitulé de l'annonce</label>
@@ -141,6 +147,8 @@ function fin(r: ResultatCapture) {
 <style scoped>
 .article{display:grid;gap:6px;max-width:480px}
 .article .note{margin:0}
+.saisie-code{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:center;margin:16px 0}
+.saisie-code label{grid-column:1/-1;font-weight:700;color:var(--navy)}
 .sans-qr{margin-top:20px;background:#fff;border:1px solid var(--rule);border-radius:18px;padding:16px}
 .choix{flex-direction:column;align-items:flex-start;gap:0;text-align:left;padding:14px 18px}
 .choix b{font-size:19px}

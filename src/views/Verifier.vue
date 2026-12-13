@@ -173,6 +173,7 @@ const niveau = computed(() => cert.value?.conformite?.niveau)
 .bilan.bon{border-color:var(--green);background:#ECFDF5}
 .bilan.mauvais{border-color:var(--coral);background:#FFF1F1}
 .bilan h2{margin:0 0 .2em}
+@media (max-width:480px){.bilan{flex-direction:column;gap:8px}}
 .bilan p{margin:0 0 .6em}
 .bilan dl{background:#fff}
 .pastille{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:99px;font:800 26px system-ui,sans-serif;color:#fff}

@@ -22,6 +22,8 @@ a{color:var(--cyan-ink)}
 .ok{color:var(--green-ink);font-weight:600}
 .warn{color:var(--warn);font-weight:600}
 [hidden]{display:none!important}
+/* Application installée sur iPhone (barre d'état translucide) : bande marine derrière l'heure. */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--navy);z-index:30}
 .carte{background:#fff;border:1px solid var(--rule);border-radius:18px;padding:16px}
 
 /* En-tête d'écran : un retour « ‹ » collé en haut ; le titre de l'écran suit en grand dans la page. */
@@ -40,24 +42,23 @@ button.lien{background:none;border:0;padding:0 4px;min-height:44px;color:var(--c
 button.alt,.btn.alt{background:#fff;color:var(--navy);border-color:var(--rule)}
 button:disabled{opacity:.45;cursor:default;transform:none}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
-input[type=text]{font:600 24px ui-monospace,monospace;letter-spacing:.15em;text-transform:uppercase;padding:12px;border:2px solid var(--rule);border-radius:14px;width:10ch;color:var(--navy);background:#fff}
-input[type=text]:focus{border-color:var(--cyan)}
+#code{font:600 24px ui-monospace,monospace;letter-spacing:.15em;text-transform:uppercase;padding:12px;border:2px solid var(--rule);border-radius:14px;width:100%;min-width:0;color:var(--navy);background:#fff}
+#code:focus{border-color:var(--cyan)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
 .plein-largeur{width:100%}
 .big{display:grid;gap:12px}.big button{font-size:19px;min-height:64px;width:100%}
-.code{font-family:ui-monospace,monospace;letter-spacing:.12em;font-weight:700;color:var(--cyan-ink)}
+.code{font-family:ui-monospace,monospace;letter-spacing:.12em;font-weight:700;color:var(--cyan-ink);white-space:nowrap}
 
 /* Résultat */
-.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.imgs figure{margin:0;font-size:13px;color:var(--mute)}
-.imgs img{width:100%;border-radius:8px;display:block}
-.imgs figcaption a{display:inline-flex;align-items:center;min-height:44px}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:10px 0;padding:14px 16px;background:#fff;border:1px solid var(--rule);border-radius:14px}
 dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
+/* Écran étroit : intitulé au-dessus de la valeur, sinon la valeur n'a plus que quelques pixels. */
+@media (max-width:480px){dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:8px}}
 .hash{font:13px ui-monospace,monospace}
 
 /* Planche de QR, une page A4 */
-.sheet{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px dashed #bbb}
+.sheet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px dashed #bbb}
+@media screen and (max-width:420px){.sheet>div{padding:6px;font-size:10px}.sheet b{font-size:14px}}
 .sheet>div{border:1px dashed #bbb;padding:10px;text-align:center;font-size:12px;break-inside:avoid;color:var(--navy)}
 .sheet svg{width:100%;max-width:150px;height:auto;display:block;margin:0 auto}
 .sheet b{display:block;font:700 18px ui-monospace,monospace;letter-spacing:.12em;margin:4px 0 2px}

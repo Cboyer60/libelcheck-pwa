@@ -15,6 +15,8 @@ export default defineConfig({
   server: { port: 5180, strictPort: true },
   plugins: [
     vue(),
+    // version.json, hors précache : l'appli le relit sur le réseau pour savoir si une version plus récente est publiée.
+    { name: 'version-json', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version, commit }) }) } },
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'libelcheck-icon.svg', 'apple-touch-icon.png'],
@@ -26,6 +28,7 @@ export default defineConfig({
         start_url: './',
         scope: './',
         display: 'standalone',
+        orientation: 'portrait',
         background_color: '#0B192C',
         theme_color: '#0B192C',
         icons: [

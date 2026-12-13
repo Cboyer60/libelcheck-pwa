@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import Icone from './Icone.vue'
 import { pleinEcran } from '../lib/ecran'
 import { BORNES, etapesPour } from '../lib/etapes'
@@ -58,7 +58,10 @@ function auRetour() { if (document.visibilityState === 'visible') { camera(); ga
 // Quitter la prise perd les photos : on demande d'abord (onglet fermé, lien Accueil, bouton retour).
 const avertir = (e: BeforeUnloadEvent) => { if (photos.value.length) e.preventDefault() }
 const photosPrises = (n: number) => n > 1 ? `Les ${n} photos déjà prises seront perdues.` : 'La photo déjà prise sera perdue.'
-onBeforeRouteLeave(() => !photos.value.length || confirm(`Quitter maintenant ? ${photosPrises(photos.value.length)}`))
+const quitter = () => !photos.value.length || confirm(`Quitter maintenant ? ${photosPrises(photos.value.length)}`)
+// Update : le retour du téléphone revient à l'étape d'avant, dans la même page Dossier.
+onBeforeRouteLeave(quitter)
+onBeforeRouteUpdate(quitter)
 
 onMounted(async () => {
   pleinEcran.value = true
@@ -170,7 +173,7 @@ async function terminer() {
   <section class="prise">
     <h1 class="sr-only">Photos du dossier {{ nomDossier(code, plateforme) }}, côté {{ role === 'vendeur' ? 'vendeur' : 'acheteur' }}</h1>
     <div class="haut">
-      <button type="button" class="nu" aria-label="Quitter la prise de photos" @click="router.push('/')"><Icone nom="fermer" :taille="26" /></button>
+      <button type="button" class="nu" aria-label="Quitter la prise de photos" @click="router.back()"><Icone nom="fermer" :taille="26" /></button>
       <span class="code-dossier">{{ nomDossier(code, plateforme) }}</span>
       <span class="compteur">{{ etape ? `Photo ${idx + 1}/${etapes.length}` : 'Terminé' }}</span>
     </div>
@@ -216,7 +219,7 @@ async function terminer() {
 <style scoped>
 .prise{position:fixed;inset:0;z-index:10;background:#000;color:#fff;display:flex;flex-direction:column}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.haut{display:flex;align-items:center;gap:8px;padding:calc(4px + env(safe-area-inset-top)) 12px 4px}
+.haut{display:flex;align-items:center;gap:8px;padding:calc(4px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left))}
 .nu{background:none;border:0;color:#fff;min-height:44px;padding:0 8px;font-size:15px;font-weight:600}
 .haut .nu{min-width:44px;padding:0}
 .code-dossier{font:600 14px ui-monospace,monospace;letter-spacing:.1em;color:var(--on-navy)}
@@ -246,11 +249,13 @@ async function terminer() {
 .choix button{min-width:130px}
 .sombre{background:#1E293B;color:#fff}
 .secondaires{display:flex;justify-content:center;gap:6px;min-height:48px;padding:2px 8px}
-.commandes{display:flex;align-items:center;justify-content:space-between;padding:4px 28px calc(18px + env(safe-area-inset-bottom))}
-.derniere{width:50px;height:50px;border-radius:10px;object-fit:cover;border:2px solid var(--green)}
+.commandes{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px max(20px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+.derniere{flex:none;width:50px;height:50px;border-radius:10px;object-fit:cover;border:2px solid var(--green)}
 .derniere.vide{border:0}
 .declencheur{width:78px;height:78px;border-radius:50%;padding:0;background:none;border:4px solid #fff}
 .declencheur i{width:62px;height:62px;border-radius:50%;background:var(--cyan)}
 .terminer{min-height:60px}
-.rond{width:50px;height:50px;min-height:0;border-radius:50%;padding:0;background:#1E293B;color:#fff}
+.rond{flex:none;width:50px;height:50px;min-height:0;border-radius:50%;padding:0;background:#1E293B;color:#fff}
+/* Petit écran en hauteur (iPhone SE, Safari avec ses barres) : on rend de la place à la caméra. */
+@media (max-height:680px){.consigne{font-size:15px;padding:6px 10px}.code-ecrit{font-size:13px}.declencheur{width:64px;height:64px}.declencheur i{width:50px;height:50px}.apercu img{max-height:calc(100% - 70px)}}
 </style>
