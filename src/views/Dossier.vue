@@ -7,7 +7,8 @@ import Capture from '../components/Capture.vue'
 import ScannerQR from '../components/ScannerQR.vue'
 import SurTelephone from '../components/SurTelephone.vue'
 import { surOrdinateur } from '../lib/installation'
-import type { ResultatCapture } from '../lib/navigateur'
+import { etatCamera, type EtatCamera, type ResultatCapture } from '../lib/navigateur'
+import CarteCamera from '../components/CarteCamera.vue'
 import Resultat from '../components/Resultat.vue'
 import { enregistrer } from '../lib/galerie'
 import Icone from '../components/Icone.vue'
@@ -30,6 +31,9 @@ const saisie = ref(''), erreur = ref(false)
 // « Je reçois » depuis l'accueil : le scanner s'ouvre tout de suite, la saisie reste en secours.
 const scanner = ref(!code.value && role.value === 'acheteur')
 const resultat = shallowRef<ResultatCapture | null>(null)
+// null tant que le navigateur n'a pas répondu : ni carte ni caméra pendant ce court instant.
+const camera = ref<EtatCamera | null>(null)
+etatCamera().then(e => (camera.value = e))
 const sauvegarde = ref<'ok' | 'echec' | null>(null)
 const article = shallowRef<Article | null>(null)
 const intitule = ref(''), categorie = ref(''), nombre = ref(1)
@@ -105,7 +109,8 @@ function fin(r: ResultatCapture) {
     <h1>{{ role === 'acheteur' ? 'Je reçois un colis' : role === 'vendeur' ? "J'envoie un colis" : 'Photographier un colis' }}</h1>
     <p v-if="role === 'acheteur'">Scannez le QR LibelCheck collé sur le colis, ou tapez le code écrit dessus.</p>
     <p v-else>Scannez le QR LibelCheck que vous allez coller sur la fermeture, ou tapez son code.</p>
-    <ScannerQR v-if="scanner" :titre="role === 'acheteur' ? 'Je reçois un colis' : 'Scanner le QR du colis'" @code="scanne" @fermer="scanner = false" />
+    <CarteCamera v-if="scanner && camera && camera !== 'ok'" :refusee="camera === 'refusee'" @continuer="camera = 'ok'" @annuler="scanner = false" />
+    <ScannerQR v-else-if="scanner && camera === 'ok'" :titre="role === 'acheteur' ? 'Je reçois un colis' : 'Scanner le QR du colis'" @code="scanne" @fermer="scanner = false" />
     <div class="big"><button type="button" @click="scanner = true">Scanner le QR du colis</button></div>
     <form class="saisie-code" @submit.prevent="ouvrir">
       <label for="code">Code du colis</label>
@@ -165,6 +170,9 @@ function fin(r: ResultatCapture) {
     </form>
   </section>
 
+  <template v-else-if="!resultat && camera !== 'ok'">
+    <CarteCamera v-if="camera" :refusee="camera === 'refusee'" @continuer="camera = 'ok'" @annuler="precedent" />
+  </template>
   <Capture v-else-if="!resultat" :code="code" :plateforme="plateforme" :role="role" :article="article ?? undefined" :manuscrit="manuscrit" @fin="fin" />
   <Resultat v-else :resultat="resultat" :sauvegarde="sauvegarde" @recommencer="recommencer" />
 </template>
