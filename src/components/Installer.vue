@@ -3,12 +3,13 @@ import { computed, ref } from 'vue'
 import { dejaInstallee, invitation, surOrdinateur } from '../lib/installation'
 
 const CLE = 'libelcheck-installer-ferme'
-const ferme = ref(localStorage.getItem(CLE) === '1')
+// « Plus tard » : l'invitation revient au bout de 7 jours.
+const ferme = ref(Date.now() - Number(localStorage.getItem(CLE) ?? 0) < 7 * 864e5)
 // iPhone et iPad n'ont pas d'invitation automatique : on explique le geste dans Safari.
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
 const visible = computed(() => !ferme.value && !surOrdinateur() && !dejaInstallee() && (invitation.value || ios))
 
-function fermer() { localStorage.setItem(CLE, '1'); ferme.value = true }
+function fermer() { localStorage.setItem(CLE, String(Date.now())); ferme.value = true }
 async function installer() {
   const i = invitation.value
   if (!i) return
@@ -29,7 +30,7 @@ async function installer() {
 </template>
 
 <style scoped>
-.installer{background:#ECFEFF;border:2px solid var(--cyan);border-radius:14px;padding:12px 16px;margin:16px 0}
+.installer{background:#ECFEFF;border:2px solid var(--cyan);border-radius:18px;padding:12px 16px;margin:16px 0}
 .installer p{margin:.3em 0}
 .installer .row{margin:8px 0 0}
 </style>

@@ -18,7 +18,9 @@ const manuscrit = computed(() => route.query.m === '1')
 // ?r=vendeur ou ?r=acheteur : choix fait sur l'accueil (« Je vends » / « Je reçois »), gardé jusqu'au dossier.
 const roleDemande = (): Role | null => (route.query.r === 'vendeur' || route.query.r === 'acheteur' ? route.query.r : null)
 const ordinateur = surOrdinateur()
-const saisie = ref(''), erreur = ref(false), scanner = ref(false)
+const saisie = ref(''), erreur = ref(false)
+// « Je reçois » depuis l'accueil : le scanner s'ouvre tout de suite, la saisie reste en secours.
+const scanner = ref(!code.value && roleDemande() === 'acheteur')
 const plateforme = ref<Plateforme | null>(null)
 const role = ref<Role | null>(roleDemande())
 const resultat = shallowRef<ResultatCapture | null>(null)
@@ -55,7 +57,8 @@ async function ouvrir() {
 // QR lu dans l'application : code imprimé, donc pas de mode « code écrit ».
 const scanne = (c: string) => { scanner.value = false; router.replace({ path: '/d/' + c, query: { ...route.query, m: undefined } }) }
 const creerCode = () => router.push({ path: '/d/' + newCode(), query: { ...route.query, m: '1' } })
-function recommencer() { resultat.value = null; role.value = null; article.value = null }
+// Refaire : même rôle, même article ; le dossier déjà pris reste dans « Mes dossiers ».
+function recommencer() { if (confirm('Refaire toutes les photos ? Le dossier déjà pris reste dans « Mes dossiers ».')) resultat.value = null }
 // Rangée dans la galerie dès la fin : un onglet fermé ne perd plus la prise. Un échec ne bloque pas le résultat.
 function fin(r: ResultatCapture) {
   resultat.value = r
@@ -69,9 +72,9 @@ function fin(r: ResultatCapture) {
   <section v-else-if="!code">
     <h1>{{ roleDemande() === 'acheteur' ? 'Je reçois un colis' : roleDemande() === 'vendeur' ? "J'envoie un colis" : 'Photographier un colis' }}</h1>
     <p v-if="roleDemande() === 'acheteur'">Scannez le QR LibelCheck collé sur le colis, ou tapez le code écrit dessus.</p>
-    <p v-else>Scannez le QR LibelCheck que vous avez collé sur le colis, ou tapez son code.</p>
-    <ScannerQR v-if="scanner" @code="scanne" @fermer="scanner = false" />
-    <div v-else class="big"><button type="button" @click="scanner = true">Scanner le QR du colis</button></div>
+    <p v-else>Scannez le QR LibelCheck que vous allez coller sur la fermeture, ou tapez son code.</p>
+    <ScannerQR v-if="scanner" :titre="roleDemande() === 'acheteur' ? 'Je reçois un colis' : 'Scanner le QR du colis'" @code="scanne" @fermer="scanner = false" />
+    <div class="big"><button type="button" @click="scanner = true">Scanner le QR du colis</button></div>
     <form class="row" @submit.prevent="ouvrir">
       <label for="code">Code du colis</label>
       <input id="code" v-model="saisie" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false">
@@ -86,7 +89,7 @@ function fin(r: ResultatCapture) {
 
   <section v-else-if="!plateforme">
     <h1>Dossier <span class="code">{{ code }}</span></h1>
-    <div class="protege">
+    <div v-if="!roleDemande()" class="protege">
       <p><b>Ce colis est protégé par LibelCheck.</b></p>
       <p><b>Vous le recevez ?</b> Photographiez son ouverture : 1 minute, gratuit, sans compte. Vos photos vous protègent si le colis est vide ou l'article différent.</p>
       <p><b>Vous l'envoyez ?</b> Photographiez l'emballage pour vous protéger d'un faux litige.</p>
@@ -99,18 +102,18 @@ function fin(r: ResultatCapture) {
 
   <section v-else-if="!role">
     <h1>Dossier <span class="code">{{ nomDossier(code, plateforme) }}</span></h1>
-    <button type="button" class="lien" @click="plateforme = null">← Changer de plateforme</button>
+    <button type="button" class="lien" @click="plateforme = null">‹ Changer de plateforme</button>
     <p>Qui êtes-vous ?</p>
     <div class="big">
-      <button type="button" @click="role = 'vendeur'">J'emballe ce colis (vendeur)</button>
-      <button type="button" class="alt" @click="role = 'acheteur'">Je reçois ce colis (acheteur) : je photographie l'ouverture</button>
+      <button type="button" class="choix" @click="role = 'acheteur'"><b>Je reçois ce colis</b><small>Je photographie l'ouverture</small></button>
+      <button type="button" class="choix alt" @click="role = 'vendeur'"><b>J'emballe ce colis</b><small>Je photographie l'emballage</small></button>
     </div>
     <p class="note">L'acheteur ne paie rien et n'a pas besoin de compte. Ses photos le protègent contre un colis vide ou un mauvais article.</p>
   </section>
 
   <section v-else-if="role === 'vendeur' && !article">
     <h1>Ce que vous envoyez</h1>
-    <button type="button" class="lien" @click="role = null">← Retour</button>
+    <button type="button" class="lien" @click="roleDemande() ? (plateforme = null) : (role = null)">‹ Retour</button>
     <p>Ces informations figurent sur le certificat. En cas de litige, la plateforme peut comparer le poids attendu à celui enregistré par le transporteur.</p>
     <form class="article" @submit.prevent="declarer">
       <label for="intitule">Intitulé de l'annonce</label>
@@ -138,9 +141,12 @@ function fin(r: ResultatCapture) {
 <style scoped>
 .article{display:grid;gap:6px;max-width:480px}
 .article .note{margin:0}
-.sans-qr{margin-top:28px;padding-top:16px;border-top:1px solid var(--rule)}
+.sans-qr{margin-top:20px;background:#fff;border:1px solid var(--rule);border-radius:18px;padding:16px}
+.choix{flex-direction:column;align-items:flex-start;gap:0;text-align:left;padding:14px 18px}
+.choix b{font-size:19px}
+.choix small{font-size:14px;font-weight:500}
 .sans-qr p{margin:0 0 10px}
-.protege{background:var(--slate);border-left:5px solid var(--cyan);border-radius:12px;padding:12px 16px;margin:12px 0 16px}
+.protege{background:#fff;border:1px solid var(--rule);border-radius:18px;padding:12px 16px;margin:12px 0 16px}
 .protege p{margin:.3em 0}
 .article label{font-weight:700;color:var(--navy);margin-top:8px}
 .article input,.article select{font:17px system-ui,sans-serif;letter-spacing:normal;text-transform:none;width:auto;padding:12px;border:2px solid var(--rule);border-radius:10px;background:#fff;color:var(--ink)}
