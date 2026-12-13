@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import Icone from './Icone.vue'
+import { pleinEcran } from '../lib/ecran'
 import { BORNES, etapesPour } from '../lib/etapes'
 import { conformite, enteteHash, linkHash, nomDossier, randomHex, sha256Hex, signLink, type Article, type Certificat, type Maillon, type PhotoCertifiee, type Plateforme, type Role } from '../lib/preuve'
 import { cleInstallation, lireQR, stockagePersistant, type CleInstallation, type ResultatCapture } from '../lib/navigateur'
 
 const props = defineProps<{ code: string; plateforme: Plateforme; role: Role; article?: Article; manuscrit?: boolean }>()
 const emit = defineEmits<{ fin: [ResultatCapture] }>()
+const router = useRouter()
 
 type Prise = PhotoCertifiee & { blob: Blob; url: string }
 const etapes = etapesPour(props.role, props.manuscrit ?? false)
@@ -30,8 +33,9 @@ const depuis = computed(() => {
   return last ? Math.max(0, Math.round((maintenant.value - last.chrono_ms) / 1000)) : null
 })
 const consigne = computed(() => etape.value
-  ? `${idx.value + 1}/${etapes.length} · ${etape.value.texte}${etape.value.facultatif ? ' (facultatif)' : ''}`
+  ? `${etape.value.texte}${etape.value.facultatif ? ' (facultatif)' : ''}`
   : 'Toutes les photos sont prises.')
+const fait = (i: number) => photos.value.some(p => p.etape === etapes[i].texte)
 
 async function camera() {
   stream?.getTracks().forEach(t => t.stop())
@@ -40,7 +44,7 @@ async function camera() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing.value, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
   } catch (e) {
-    erreurCam.value = `Caméra inaccessible (${(e as Error).name}). Autorisez la caméra pour ce site dans les réglages du navigateur, puis rechargez la page.`
+    erreurCam.value = `Caméra inaccessible (${(e as Error).name}). Autorisez la caméra pour ce site dans les réglages du navigateur, puis touchez « Réessayer ».`
     return
   }
   video.value!.srcObject = stream
@@ -57,6 +61,7 @@ const photosPrises = (n: number) => n > 1 ? `Les ${n} photos déjà prises seron
 onBeforeRouteLeave(() => !photos.value.length || confirm(`Quitter maintenant ? ${photosPrises(photos.value.length)}`))
 
 onMounted(async () => {
+  pleinEcran.value = true
   camera()
   garderEveil()
   document.addEventListener('visibilitychange', auRetour)
@@ -67,6 +72,7 @@ onMounted(async () => {
   cle.value = k // le bouton de prise attend la clé, donc H0 aussi
 })
 onBeforeUnmount(() => {
+  pleinEcran.value = false
   clearInterval(tick); clearTimeout(minuteur); stream?.getTracks().forEach(t => t.stop()); verrou?.release()
   document.removeEventListener('visibilitychange', auRetour); removeEventListener('beforeunload', avertir)
 })
@@ -162,58 +168,89 @@ async function terminer() {
 
 <template>
   <section class="prise">
-    <h2>Dossier <span class="code">{{ nomDossier(code, plateforme) }}</span> · {{ role }}</h2>
-    <p v-if="manuscrit && role === 'vendeur'" class="code-ecrit">Écrivez ce code au feutre, en gros, sur la fermeture du colis : <b class="code">{{ nomDossier(code, plateforme) }}</b></p>
-    <p v-if="erreurCam" class="warn" role="alert">{{ erreurCam }}</p>
+    <h1 class="sr-only">Photos du dossier {{ nomDossier(code, plateforme) }}, côté {{ role === 'vendeur' ? 'vendeur' : 'acheteur' }}</h1>
+    <div class="haut">
+      <button type="button" class="nu" aria-label="Quitter la prise de photos" @click="router.push('/')"><Icone nom="fermer" :taille="26" /></button>
+      <span class="code-dossier">{{ nomDossier(code, plateforme) }}</span>
+      <span class="compteur">{{ etape ? `Photo ${idx + 1}/${etapes.length}` : 'Terminé' }}</span>
+    </div>
+    <div class="progression" aria-hidden="true"><i v-for="(e, i) in etapes" :key="e.texte" :class="{ fait: fait(i), courant: i === idx }"></i></div>
     <p id="step" class="consigne" aria-live="polite">{{ consigne }}</p>
-    <div id="stage" :class="{ clic }">
-      <video id="preview" ref="video" playsinline muted autoplay aria-label="Aperçu de la caméra" :class="{ mirror: facing === 'user' }"></video>
+    <p v-if="manuscrit && role === 'vendeur'" class="code-ecrit">Écrivez au feutre sur la fermeture : <b class="code">{{ nomDossier(code, plateforme) }}</b></p>
+
+    <div class="vue" :class="{ clic }">
+      <video ref="video" playsinline muted autoplay aria-label="Aperçu de la caméra" :class="{ mirror: facing === 'user' }"></video>
+      <div v-if="erreurCam" class="erreur-cam" role="alert">
+        <p>{{ erreurCam }}</p>
+        <button type="button" @click="camera">Réessayer</button>
+      </div>
+      <div class="pastilles">
+        <span v-if="message.texte" class="pastille" :class="message.classe" aria-live="polite">{{ message.texte }}</span>
+        <span v-if="depuis !== null" class="pastille temps" :class="{ warn: depuis > BORNES.max }">{{ depuis }} s</span>
+      </div>
+      <p v-if="depuis !== null && depuis > 60" class="rappel">Au-delà de {{ BORNES.max }} s entre deux photos, le dossier perd en conformité.</p>
       <div v-if="apercu" class="apercu">
         <img :src="apercu" alt="La photo qui vient d'être prise">
         <div class="choix">
-          <button type="button" class="alt" @click="refaire">Refaire</button>
+          <button type="button" class="sombre" @click="refaire">Refaire</button>
           <button type="button" @click="garder">Garder</button>
         </div>
       </div>
     </div>
-    <p :class="message.texte ? ['bandeau', message.classe] : ''" aria-live="polite">{{ message.texte }}</p>
-    <p class="note">
-      <template v-if="depuis !== null"><span :class="{ warn: depuis > BORNES.max }">Depuis la photo précédente : {{ depuis }} s.</span> </template>
-      Prenez les photos dans l'ordre, sans traîner : au-delà de {{ BORNES.max }} s entre deux photos, le dossier perd en conformité.
-    </p>
-    <div class="thumbs">
-      <img v-for="p in photos" :key="p.rang" :src="p.url" :alt="`Photo ${p.rang} : ${p.etape}`">
-    </div>
 
-    <!-- Barre collée en bas : le déclencheur reste sous le pouce, même sur un petit écran. -->
-    <div class="barre">
-      <button v-if="etape" type="button" class="declencheur" :disabled="occupe || !cle" @click="prendre">Prendre la photo</button>
-      <button v-else type="button" class="declencheur" :disabled="!cle" @click="terminer">Terminer et créer le certificat</button>
-      <div class="secondaires">
-        <button v-if="etape?.facultatif" type="button" class="alt" @click="idx++">Passer</button>
-        <button v-if="photos.length" type="button" class="alt" aria-label="Reprendre la photo précédente" @click="reprendre">↺ Reprendre</button>
-        <button v-if="etape" type="button" class="alt" :disabled="!cle" @click="terminer">Terminer</button>
-        <button type="button" class="alt" aria-label="Changer de caméra" @click="basculer">⇄ Caméra</button>
-      </div>
+    <div class="secondaires">
+      <button v-if="etape?.facultatif" type="button" class="nu" @click="idx++">Passer</button>
+      <button v-if="photos.length" type="button" class="nu" @click="reprendre"><Icone nom="reprendre" :taille="18" /> Reprendre</button>
+      <button v-if="etape" type="button" class="nu" :disabled="!cle" @click="terminer">Terminer</button>
+    </div>
+    <div class="commandes">
+      <img v-if="photos.length" class="derniere" :src="photos.at(-1)!.url" :alt="`Dernière photo : ${photos.at(-1)!.etape}`">
+      <span v-else class="derniere vide"></span>
+      <button v-if="etape" type="button" class="declencheur" :disabled="occupe || !cle" aria-label="Prendre la photo" @click="prendre"><i></i></button>
+      <button v-else type="button" class="terminer" :disabled="!cle" @click="terminer">Créer le certificat</button>
+      <button type="button" class="rond" aria-label="Changer de caméra" @click="basculer"><Icone nom="camera" /></button>
     </div>
   </section>
 </template>
 
 <style scoped>
-.consigne{font-size:19px;font-weight:700;color:var(--navy);margin:.4em 0}
-.code-ecrit{background:#FEF3C7;border-radius:12px;padding:10px 14px}
-.code-ecrit .code{font-size:22px;white-space:nowrap}
-#stage{position:relative}
-.apercu{position:absolute;inset:12px;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:rgba(11,25,44,.92);border-radius:12px;padding:12px}
-.apercu img{max-width:100%;max-height:calc(100% - 70px);object-fit:contain;border-radius:8px;border:3px solid var(--green)}
+.prise{position:fixed;inset:0;z-index:10;background:#000;color:#fff;display:flex;flex-direction:column}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.haut{display:flex;align-items:center;gap:8px;padding:calc(4px + env(safe-area-inset-top)) 12px 4px}
+.nu{background:none;border:0;color:#fff;min-height:44px;padding:0 8px;font-size:15px;font-weight:600}
+.haut .nu{min-width:44px;padding:0}
+.code-dossier{font:600 14px ui-monospace,monospace;letter-spacing:.1em;color:var(--on-navy)}
+.compteur{margin-left:auto;font-size:14px;color:var(--on-navy)}
+.progression{display:flex;gap:4px;padding:2px 14px}
+.progression i{flex:1;height:4px;border-radius:2px;background:#334155}
+.progression i.fait{background:var(--cyan)}
+.progression i.courant{background:#fff}
+.consigne{margin:10px 14px 0;background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;font-weight:700;font-size:17px;line-height:1.3}
+.code-ecrit{margin:8px 14px 0;background:#FEF3C7;color:var(--navy);border-radius:12px;padding:8px 12px;font-size:15px}
+.code-ecrit .code{font-size:19px;white-space:nowrap}
+.vue{flex:1;position:relative;margin-top:10px;overflow:hidden;background:#111;transition:background .15s}
+.vue.clic{background:#fff;transition:none}
+.vue.clic video{opacity:.2}
+.vue video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.vue video.mirror{transform:scaleX(-1)}
+.erreur-cam{position:absolute;inset:0;display:grid;place-content:center;gap:12px;padding:24px;text-align:center}
+.pastilles{position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.pastille{background:rgba(0,0,0,.6);border-radius:14px;padding:5px 11px;font-size:14px;font-weight:600}
+.pastille.ok{background:var(--green-ink)}
+.pastille.warn{background:#B45309}
+.pastille.temps{margin-left:auto;flex:none}
+.rappel{position:absolute;left:12px;right:12px;bottom:10px;margin:0;background:rgba(0,0,0,.6);border-radius:12px;padding:6px 10px;font-size:13px}
+.apercu{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(11,25,44,.94);padding:16px}
+.apercu img{max-width:100%;max-height:calc(100% - 80px);object-fit:contain;border-radius:12px;border:3px solid var(--green)}
 .choix{display:flex;gap:10px}
-.choix button{min-width:120px}
-.bandeau{font-size:18px;padding:10px 14px;border-radius:12px;margin:10px 0}
-.bandeau.ok{background:#D1FAE5}
-.bandeau.warn{background:#FEF3C7}
-.bandeau.note{background:var(--slate);color:var(--ink)}
-.barre{position:sticky;bottom:0;z-index:2;background:#fff;border-top:1px solid var(--rule);margin:12px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
-.declencheur{width:100%;min-height:64px;font-size:20px}
-.secondaires{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.secondaires button{min-height:44px;padding:8px 12px;font-size:15px}
+.choix button{min-width:130px}
+.sombre{background:#1E293B;color:#fff}
+.secondaires{display:flex;justify-content:center;gap:6px;min-height:48px;padding:2px 8px}
+.commandes{display:flex;align-items:center;justify-content:space-between;padding:4px 28px calc(18px + env(safe-area-inset-bottom))}
+.derniere{width:50px;height:50px;border-radius:10px;object-fit:cover;border:2px solid var(--green)}
+.derniere.vide{border:0}
+.declencheur{width:78px;height:78px;border-radius:50%;padding:0;background:none;border:4px solid #fff}
+.declencheur i{width:62px;height:62px;border-radius:50%;background:var(--cyan)}
+.terminer{min-height:60px}
+.rond{width:50px;height:50px;min-height:0;border-radius:50%;padding:0;background:#1E293B;color:#fff}
 </style>

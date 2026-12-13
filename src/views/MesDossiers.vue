@@ -43,7 +43,7 @@ async function effacer() {
 
 <template>
   <template v-if="ouvert">
-    <button type="button" class="lien" @click="ouvert = null">← Mes dossiers</button>
+    <button type="button" class="lien" @click="ouvert = null">‹ Mes dossiers</button>
     <Resultat :key="ouvert.id" :resultat="ouvert.resultat" galerie />
     <p class="supprimer"><button type="button" class="lien danger" @click="effacer">Supprimer ce dossier du téléphone</button></p>
   </template>
@@ -54,7 +54,7 @@ async function effacer() {
     <p class="note">Elles restent dans l'application, pas dans votre pellicule. Vider les données du navigateur ou désinstaller l'application les efface : gardez le PDF des dossiers importants. Sur iPhone, les dossiers pris dans Safari et ceux pris dans l'application installée sont rangés séparément.</p>
 
     <p v-if="erreur" class="warn" role="alert">La galerie n'est pas disponible dans ce navigateur (navigation privée ?).</p>
-    <p v-else-if="dossiers && !dossiers.length" class="note">Aucun dossier pour l'instant. <RouterLink to="/d">Photographier un colis</RouterLink></p>
+    <p v-else-if="dossiers && !dossiers.length" class="note">Aucun dossier pour l'instant : ils apparaîtront ici après vos premières photos, depuis l'accueil.</p>
 
     <ul v-if="dossiers?.length" class="liste">
       <li v-for="d in dossiers" :key="d.id">
@@ -74,8 +74,8 @@ async function effacer() {
 
 <style scoped>
 .liste{list-style:none;padding:0;display:grid;gap:10px;margin:20px 0}
-.liste button{width:100%;display:flex;gap:14px;align-items:center;justify-content:flex-start;text-align:left;padding:10px;background:var(--slate);border:1px solid var(--rule);color:var(--ink);font-weight:400}
-.liste img{flex:none;width:72px;height:72px;object-fit:cover;border-radius:8px;background:#fff}
+.liste button{width:100%;display:flex;gap:14px;align-items:center;justify-content:flex-start;text-align:left;padding:10px;background:#fff;border:1px solid var(--rule);border-radius:18px;color:var(--ink);font-weight:400}
+.liste img{flex:none;width:72px;height:72px;object-fit:cover;border-radius:12px;background:var(--slate)}
 .liste b{display:block;color:var(--navy)}
 .liste small{display:block;font-size:14px;color:var(--mute)}
 .niveau.complet{color:var(--green-ink)}

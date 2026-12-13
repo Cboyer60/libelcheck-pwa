@@ -20,6 +20,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.qr{display:block;width:220px;margin:16px 0}
+.sur-telephone{text-align:center;max-width:520px;margin:0 auto}
+.qr{display:block;width:220px;margin:20px auto}
 .qr :deep(svg){width:100%;height:auto}
 </style>
