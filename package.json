@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "jsqr": "^1.4.0",
@@ -17,6 +18,7 @@
     "vue-router": "^5.7.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-vue": "^6.1.1",

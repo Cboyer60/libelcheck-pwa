@@ -127,4 +127,28 @@ describe('conformite', () => {
     expect(r.niveau).toBe('partiel')
     expect(r.raisons[0]).toMatch(/horloge/)
   })
+
+  test('bornes incluses : 3 s et 90 s passent, 2 s et 91 s non', () => {
+    const avec = (s: number) => conformite([ph(1, 'A', 0), ph(2, 'B', s, { qr: 'AB23CD' })], ETAPES, 'AB23CD', BORNES)
+    expect(avec(3).niveau).toBe('complet')
+    expect(avec(90).niveau).toBe('complet')
+    expect(avec(2).raisons).toEqual(['Photos 1 et 2 trop rapprochées : 2 s (minimum 3 s)'])
+    expect(avec(91).raisons).toEqual(['Photos 1 et 2 trop espacées : 91 s (maximum 90 s)'])
+  })
+
+  test("QR lu sur une photo mais pas sur l'autre : remarque simple, pas grave", () => {
+    const deuxQr: Etape[] = [{ texte: 'A', qr: true }, { texte: 'B', qr: true }]
+    const r = conformite([ph(1, 'A', 0, { qr: 'AB23CD' }), ph(2, 'B', 10)], deuxQr, 'AB23CD', BORNES)
+    expect(r).toEqual({ niveau: 'partiel', raisons: ['QR du dossier non lu sur la photo 2'] })
+  })
+
+  test('deux remarques mineures font une conformité faible', () => {
+    const r = conformite([ph(1, 'A', 0), ph(2, 'B', 1, { qr: 'AB23CD' }), ph(3, 'C', 200)], ETAPES, 'AB23CD', BORNES)
+    expect(r.niveau).toBe('faible')
+    expect(r.raisons).toHaveLength(2)
+  })
+
+  test('aucune photo : toutes les obligatoires manquent, pas la facultative', () => {
+    expect(conformite([], ETAPES, 'AB23CD', BORNES)).toEqual({ niveau: 'faible', raisons: ['Photo manquante : A', 'Photo manquante : B'] })
+  })
 })
