@@ -54,6 +54,7 @@ Playwright compile l'appli (`npm run build`), la sert avec `vite preview` sur le
 | --- | --- |
 | `parcours.spec.ts` | accueil ; vendeur (code créé, plateforme, article et catégorie devinée, 5 photos avec Garder/Refaire, résultat, PDF téléchargé) ; acheteur (scanner ouvert seul, QR lu, photos, résultat) ; QR imprimé `?c=` ; assistant par étapes (‹ étape précédente, ✕ quitter, onglets masqués), bouton retour du navigateur étape par étape et confirmation avant de quitter la prise ; Mes dossiers |
 | `apercu.spec.ts` | aperçu après la prise : sans alerte, compte à rebours et photo gardée seule au bout de 5 s ; avec alerte (QR non lu, écart < 3 s), pas de validation automatique ; vignette « Revoir la dernière photo » (Fermer, Refaire) |
+| `camera.spec.ts` | carte « L'appareil photo » avant la première caméra : Continuer (plus jamais ensuite), Retour (scanner et étape photos), autorisation refusée (consignes, Réessayer). Les autres fichiers la marquent comme déjà vue via `fausseCamera` |
 | `verifier.spec.ts` | certificat PDF et JSON produits par l'appli : intacts acceptés, modifiés refusés |
 | `application.spec.ts` | bannière « Nouvelle version disponible » selon `version.json` ; manifeste, service worker, accueil rechargé hors ligne |
 | `ordinateur.spec.ts` | prise bloquée et installation non proposée sans écran tactile |

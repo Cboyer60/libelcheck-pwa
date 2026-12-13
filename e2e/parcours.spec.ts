@@ -158,6 +158,7 @@ test('bouton retour du navigateur : une étape à la fois, confirmation avant de
 })
 
 test('assistant : ‹ recule d\'une étape, ✕ quitte le dossier', async ({ page }) => {
+  await fausseCamera(page) // le scanner s'ouvre plus bas, sans carte caméra
   await page.goto('./')
   await page.getByRole('link', { name: /Je vends/ }).click()
   await page.getByRole('button', { name: 'Créer un code' }).click()

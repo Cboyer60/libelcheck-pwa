@@ -8,10 +8,12 @@ export const URL_QR = `https://cboyer60.github.io/libelcheck-pwa/?c=${CODE_QR}`
  * Fausse caméra : getUserMedia renvoie le flux d'un canvas repeint en continu (le flux n'émet
  * d'images que si le canvas change). Avec qr, le canvas montre ce QR, comme un colis filmé.
  * Le menu Partager est retiré pour que « Télécharger le certificat PDF » télécharge vraiment.
+ * Sauf expliquee: false, la carte « L'appareil photo » est réputée déjà vue (camera.spec.ts la teste).
  */
-export async function fausseCamera(page: Page, { qr = false } = {}) {
+export async function fausseCamera(page: Page, { qr = false, expliquee = true } = {}) {
   const image = qr ? await QRCode.toDataURL(URL_QR, { margin: 2, width: 360 }) : null
-  await page.addInitScript(image => {
+  await page.addInitScript(([image, expliquee]) => {
+    if (expliquee) localStorage.setItem('libelcheck-camera-expliquee', '1')
     const c = document.createElement('canvas')
     c.width = 640; c.height = 480
     const ctx = c.getContext('2d')!
@@ -34,7 +36,7 @@ export async function fausseCamera(page: Page, { qr = false } = {}) {
     delete Navigator.prototype.canShare
     // @ts-expect-error retrait volontaire
     delete Navigator.prototype.share
-  }, image)
+  }, [image, expliquee] as const)
 }
 
 /**
