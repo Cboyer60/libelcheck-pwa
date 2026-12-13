@@ -197,6 +197,7 @@ function fin(r: ResultatCapture) {
 .choix b{font-size:19px}
 .choix small{font-size:14px;font-weight:500}
 .sans-qr p{margin:0 0 10px}
+.sans-qr button{width:100%}
 .protege{background:#fff;border:1px solid var(--rule);border-radius:18px;padding:12px 16px;margin:12px 0 16px}
 .protege p{margin:.3em 0}
 .article label{font-weight:700;color:var(--navy);margin-top:8px}
