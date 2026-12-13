@@ -216,3 +216,13 @@ test('Mes dossiers : ouvrir un dossier depuis l\'accueil, revenir à la liste', 
   await expect(page.getByRole('heading', { name: 'Mes dossiers' })).toBeVisible()
   await expect(page).toHaveURL(/#\/dossiers$/)
 })
+
+test('scanner : plein écran sans débordement horizontal', async ({ page }) => {
+  await fausseCamera(page)
+  await page.goto('./')
+  await page.getByRole('link', { name: /Je reçois un colis/ }).click()
+  const scanner = page.getByRole('button', { name: 'Taper le code écrit' })
+  await expect(scanner).toBeVisible()
+  // L'en-tête de l'assistant, à marges négatives, dépassait de 16 px quand l'écran passe à padding 0.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+})

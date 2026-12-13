@@ -173,6 +173,8 @@ function fin(r: ResultatCapture) {
 .article{display:grid;gap:6px;max-width:480px}
 .article .note{margin:0}
 .assistant{position:sticky;top:0;z-index:5;background:var(--slate);margin:-4px calc(-1 * max(16px,env(safe-area-inset-right))) 8px calc(-1 * max(16px,env(safe-area-inset-left)));padding:env(safe-area-inset-top) max(8px,env(safe-area-inset-right)) 10px max(8px,env(safe-area-inset-left));margin-bottom:18px}
+/* Plein écran (scanner) : l'écran perd son padding, les marges négatives feraient déborder de 16 px. */
+.ecran.plein .assistant{margin-left:0;margin-right:0}
 .assistant .barre{display:flex;align-items:center;justify-content:space-between}
 .assistant .barre span{font-size:14px;font-weight:600;color:var(--mute)}
 .nu{background:none;border:0;color:var(--navy);min-width:48px;min-height:48px;padding:0}
