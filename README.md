@@ -36,10 +36,10 @@ Ils couvrent la logique sans navigateur, dans `src/lib/*.test.ts` : chaîne de p
 
 ### Tests de bout en bout (Playwright)
 
-Une seule fois, pour télécharger Chromium :
+Une seule fois, pour télécharger Chromium et WebKit :
 
 ```bash
-npx playwright install chromium
+npx playwright install chromium webkit
 ```
 
 Puis :
@@ -48,7 +48,7 @@ Puis :
 npm run test:e2e
 ```
 
-Playwright compile l'appli (`npm run build`), la sert avec `vite preview` sur le port 4173, puis joue les parcours dans Chromium sous trois profils : **iphone** et **tablette** (écran tactile) et **ordinateur** (sans tactile, pour l'écran bloqué). Les tests sont dans `e2e/` :
+Playwright compile l'appli (`npm run build`), la sert avec `vite preview` sur le port 4173, puis joue les parcours sous quatre profils émulés : **iphone** (moteur WebKit, celui de Safari), **android** (téléphone Pixel 7) et **tablette** (Galaxy Tab S4), tous deux dans Chromium, et **ordinateur** (Chromium sans tactile, pour l'écran bloqué). Les tests sont dans `e2e/` :
 
 | Fichier | Ce qui est vérifié |
 | --- | --- |
@@ -57,9 +57,9 @@ Playwright compile l'appli (`npm run build`), la sert avec `vite preview` sur le
 | `application.spec.ts` | bannière « Nouvelle version disponible » selon `version.json` ; manifeste, service worker, accueil rechargé hors ligne |
 | `ordinateur.spec.ts` | prise bloquée et installation non proposée sans écran tactile |
 
-La caméra est simulée : un script injecté remplace `getUserMedia` par le flux d'un canvas, qui montre au besoin le QR d'un colis. Sur le profil iPhone, `BarcodeDetector` est retiré pour que le QR soit lu par jsQR, comme dans Safari iOS. En cas d'échec, `npx playwright show-trace test-results/…/trace.zip` rejoue le test pas à pas.
+La caméra est simulée : un script injecté remplace `getUserMedia` par le flux d'un canvas, qui montre au besoin le QR d'un colis. Sur iPhone, le QR est lu par jsQR comme dans Safari iOS ; sur Android, par `BarcodeDetector`. Le WebKit de Playwright refuse d'enregistrer des images dans IndexedDB, comme Safari en navigation privée : sur iPhone, les tests vérifient donc le message « Non rangé sur ce téléphone » et sautent les deux tests qui relisent la galerie (Mes dossiers, certificat JSON). En cas d'échec, `npx playwright show-trace test-results/…/trace.zip` rejoue le test pas à pas.
 
-Ce que ces tests ne couvrent pas : une vraie caméra (mise au point, reflets, lumière), Safari et WebKit sur iPhone (Chromium seulement), l'installation sur l'écran d'accueil, le menu Partager du téléphone, la mise en veille pendant la prise.
+Ce que ces tests ne couvrent pas : de vrais téléphones (le profil iphone est le moteur WebKit sur Mac, pas Safari iOS ; android est Chromium de bureau, pas Chrome Android), une vraie caméra (mise au point, reflets, lumière), la galerie sur iPhone, l'installation sur l'écran d'accueil, le menu Partager du téléphone, la mise en veille pendant la prise. Les simulateurs iOS et l'émulateur Android restent nécessaires pour ces points.
 
 ## Compiler
 

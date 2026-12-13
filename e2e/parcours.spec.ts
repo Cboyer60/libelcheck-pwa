@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { CODE_QR, dossierAcheteur, fausseCamera, prendre } from './outils'
+import { CODE_QR, dossierAcheteur, fausseCamera, messageRangement, prendre, sansGalerie } from './outils'
 
 const ACCUEIL = "La preuve de ce qu'il y avait dans le colis"
 const onglets = (page: Page) => page.getByRole('navigation', { name: 'Navigation principale' })
@@ -59,7 +59,7 @@ test('vendeur : code créé, plateforme, article, 5 photos, certificat PDF', asy
   await expect(page.getByRole('heading', { name: /^Conformité (complète|partielle|faible)$/ })).toBeVisible()
   await expect(page.getByText('5 photos signées · côté vendeur')).toBeVisible()
   await expect(page.getByText(/Jean Levi's 501 taille 32 \(1 × Jean \/ pantalon\)/)).toBeVisible()
-  await expect(page.getByText('✓ Rangé dans Mes dossiers sur ce téléphone.')).toBeVisible()
+  await expect(messageRangement(page)).toBeVisible()
 
   const telechargement = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Télécharger le certificat PDF' }).click()
@@ -193,6 +193,7 @@ test('assistant : ‹ recule d\'une étape, ✕ quitte le dossier', async ({ pag
 })
 
 test('Mes dossiers : ouvrir un dossier depuis l\'accueil, revenir à la liste', async ({ page }) => {
+  test.skip(sansGalerie(page), 'galerie indisponible dans le WebKit de Playwright (Blob refusés par IndexedDB)')
   await fausseCamera(page, { qr: true })
   await dossierAcheteur(page)
   await page.getByRole('link', { name: 'Terminé' }).click()

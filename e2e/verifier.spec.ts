@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { dossierAcheteur, fausseCamera } from './outils'
+import { dossierAcheteur, fausseCamera, sansGalerie } from './outils'
 
 // Le certificat du dossier tel que l'appli l'a rangé dans « Mes dossiers » (IndexedDB).
 const certificatRange = (page: Page) => page.evaluate(() => new Promise<Record<string, unknown>>((ok, ko) => {
@@ -43,6 +43,7 @@ test('certificat PDF : intact accepté, photo retouchée refusée', async ({ pag
 })
 
 test('certificat JSON : intact accepté, en-tête modifié refusé', async ({ page }) => {
+  test.skip(sansGalerie(page), 'le certificat est relu dans la galerie, indisponible dans le WebKit de Playwright')
   const cert = await certificatRange(page)
   await page.getByRole('link', { name: 'Vérifier' }).click()
 

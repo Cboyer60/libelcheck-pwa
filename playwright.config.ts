@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
 // Tests de bout en bout sur le build de production (npm run build + vite preview) : c'est lui qui a le
-// service worker et le manifeste. Chromium seulement, en émulant des appareils tactiles.
+// service worker et le manifeste. Appareils tactiles émulés : WebKit pour l'iPhone, Chromium pour Android.
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -15,7 +15,9 @@ export default defineConfig({
     serviceWorkers: 'block',
   },
   projects: [
-    { name: 'iphone', use: { ...devices['iPhone 14'], browserName: 'chromium' }, testIgnore: /ordinateur/ },
+    // iPhone : moteur WebKit, celui de Safari iOS (sans être Safari iOS lui-même).
+    { name: 'iphone', use: { ...devices['iPhone 14'] }, testIgnore: /ordinateur/ },
+    { name: 'android', use: { ...devices['Pixel 7'] }, testIgnore: /ordinateur/ },
     { name: 'tablette', use: { ...devices['Galaxy Tab S4'] }, testIgnore: /ordinateur/ },
     { name: 'ordinateur', use: { ...devices['Desktop Chrome'] }, testMatch: /ordinateur/ },
   ],

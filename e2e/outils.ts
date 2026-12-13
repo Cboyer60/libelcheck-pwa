@@ -25,8 +25,9 @@ export async function fausseCamera(page: Page, { qr = false } = {}) {
       if (image && img.complete) ctx.drawImage(img, 140, 80, 360, 360)
       else { ctx.fillStyle = '#0B192C'; ctx.fillRect(200, 140, 240, 200) } // « colis »
     }, 50)
-    navigator.mediaDevices.getUserMedia = async () => c.captureStream(20)
-    // Safari iOS n'a pas BarcodeDetector : sur « iPhone », le QR est lu par jsQR comme sur un vrai iPhone.
+    // Sur le prototype : WebKit ignore une méthode posée sur l'objet navigator.mediaDevices.
+    MediaDevices.prototype.getUserMedia = async () => c.captureStream(20)
+    // Safari iOS n'a pas BarcodeDetector (WebKit non plus) : sur « iPhone », le QR est lu par jsQR.
     // @ts-expect-error retrait volontaire
     if (/iPhone/.test(navigator.userAgent)) delete window.BarcodeDetector
     // @ts-expect-error retrait volontaire
@@ -35,6 +36,15 @@ export async function fausseCamera(page: Page, { qr = false } = {}) {
     delete Navigator.prototype.share
   }, image)
 }
+
+/**
+ * Message attendu après la prise. Le WebKit de Playwright refuse les Blob dans IndexedDB (contexte éphémère,
+ * comme la navigation privée de Safari) : l'appli doit alors dire que le dossier n'est pas rangé.
+ */
+export const sansGalerie = (page: Page) => page.context().browser()!.browserType().name() === 'webkit'
+export const messageRangement = (page: Page) => page.getByText(sansGalerie(page)
+  ? 'Non rangé sur ce téléphone (navigation privée ?) : enregistrez le PDF maintenant.'
+  : '✓ Rangé dans Mes dossiers sur ce téléphone.')
 
 /** Prend n photos en gardant chacune depuis l'aperçu. */
 export async function prendre(page: Page, n: number) {
@@ -54,5 +64,5 @@ export async function dossierAcheteur(page: Page) {
   await page.getByRole('button', { name: 'Leboncoin' }).click()
   await prendre(page, 3)
   await page.getByRole('button', { name: 'Créer le certificat' }).click()
-  await expect(page.getByText('✓ Rangé dans Mes dossiers sur ce téléphone.')).toBeVisible()
+  await expect(messageRangement(page)).toBeVisible()
 }
