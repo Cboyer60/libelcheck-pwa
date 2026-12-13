@@ -76,7 +76,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   pleinEcran.value = false
-  clearInterval(tick); clearTimeout(minuteur); stream?.getTracks().forEach(t => t.stop()); verrou?.release()
+  clearInterval(tick); clearInterval(minuteur); stream?.getTracks().forEach(t => t.stop()); verrou?.release()
   document.removeEventListener('visibilitychange', auRetour); removeEventListener('beforeunload', avertir)
 })
 
@@ -108,13 +108,13 @@ async function prendre() {
 
     const msgs: string[] = []
     if (p.qr && p.qr !== props.code) msgs.push(`Attention : ce QR est celui d'un autre dossier (${p.qr}).`)
-    else if (e.qr) msgs.push(p.qr ? 'QR du dossier lu ✓' : 'QR non lu : rapprochez-vous, évitez les reflets du scotch, puis « Refaire » ou « Reprendre ».')
+    else if (e.qr) msgs.push(p.qr ? 'QR du dossier lu ✓' : 'QR non lu : rapprochez-vous, évitez les reflets du scotch, puis « Refaire ».')
     const ecart = prev ? Math.round((chrono_ms - prev.chrono_ms) / 1000) : null
     if (ecart !== null && ecart < BORNES.min) msgs.push(`Photo prise ${ecart} s après la précédente (minimum ${BORNES.min} s).`)
     if (ecart !== null && ecart > BORNES.max) msgs.push(`Photo prise ${ecart} s après la précédente (maximum ${BORNES.max} s).`)
     const seulOk = msgs.length === 1 && e.qr && p.qr === props.code
     message.value = { texte: msgs.join(' '), classe: seulOk ? 'ok' : msgs.length ? 'warn' : 'note' }
-    montrer(photos.value.at(-1)!.url)
+    montrer(photos.value.at(-1)!)
   } catch {
     message.value = { texte: 'La photo n\'a pas pu être enregistrée, réessayez.', classe: 'warn' }
   } finally {
@@ -122,16 +122,22 @@ async function prendre() {
   }
 }
 
-// Aperçu de la photo prise, en grand sur la caméra : sans choix, elle est gardée au bout de 2,5 s.
-const apercu = ref<string | null>(null)
+// Aperçu de la photo prise, en grand sur la caméra. Sans alerte, elle est gardée seule au bout de 5 s ;
+// avec une alerte (QR non lu, mauvais QR, écart hors bornes), on attend un choix. « revue » : rouverte depuis la vignette.
+const ATTENTE = 5
+const apercu = shallowRef<{ photo: Prise; revue: boolean; alerte: boolean } | null>(null)
+const restant = ref(0)
 let minuteur = 0
-function montrer(url: string) {
-  apercu.value = url
+function montrer(photo: Prise, revue = false) {
+  const alerte = !revue && message.value.classe === 'warn'
+  apercu.value = { photo, revue, alerte }
+  clearInterval(minuteur)
+  if (revue || alerte) return
   navigator.vibrate?.(30)
-  clearTimeout(minuteur)
-  minuteur = window.setTimeout(() => (apercu.value = null), 2500)
+  restant.value = ATTENTE
+  minuteur = window.setInterval(() => { if (--restant.value <= 0) garder() }, 1000)
 }
-function garder() { clearTimeout(minuteur); apercu.value = null }
+function garder() { clearInterval(minuteur); apercu.value = null }
 function refaire() { garder(); reprendre() }
 
 function reprendre() {
@@ -192,24 +198,37 @@ async function terminer() {
         <span v-if="depuis !== null" class="pastille temps" :class="{ warn: depuis > BORNES.max }">{{ depuis }} s</span>
       </div>
       <p v-if="depuis !== null && depuis > 60" class="rappel">Au-delà de {{ BORNES.max }} s entre deux photos, le dossier perd en conformité.</p>
-      <div v-if="apercu" class="apercu">
-        <img :src="apercu" alt="La photo qui vient d'être prise">
+      <div v-if="apercu" class="apercu" :class="{ alerte: apercu.alerte }">
+        <p class="titre-apercu">Photo {{ apercu.photo.rang }}/{{ etapes.length }} · {{ apercu.photo.etape }}</p>
+        <img :src="apercu.photo.url" :alt="apercu.revue ? 'La dernière photo prise' : 'La photo qui vient d\'être prise'">
+        <span v-if="!apercu.revue && message.texte" class="pastille" :class="message.classe">{{ message.texte }}</span>
         <div class="choix">
-          <button type="button" class="sombre" @click="refaire">Refaire</button>
-          <button type="button" @click="garder">Garder</button>
+          <template v-if="apercu.revue">
+            <button type="button" class="sombre" @click="refaire">Refaire</button>
+            <button type="button" @click="garder">Fermer</button>
+          </template>
+          <template v-else-if="apercu.alerte">
+            <button type="button" class="sombre" @click="garder">Garder quand même</button>
+            <button type="button" @click="refaire">Refaire</button>
+          </template>
+          <template v-else>
+            <button type="button" class="sombre" @click="refaire">Refaire</button>
+            <button type="button" class="garder" :aria-label="`Garder (automatique dans ${restant} s)`" @click="garder">
+              Garder · {{ restant }}<i :key="apercu.photo.rang" class="jauge" :style="{ animationDuration: `${ATTENTE}s` }"></i>
+            </button>
+          </template>
         </div>
       </div>
     </div>
 
     <div class="secondaires">
       <button v-if="etape?.facultatif" type="button" class="nu" @click="idx++">Passer</button>
-      <button v-if="photos.length" type="button" class="nu" @click="reprendre"><Icone nom="reprendre" :taille="18" /> Reprendre</button>
       <button v-if="etape" type="button" class="nu" :disabled="!cle" @click="terminer">Terminer</button>
     </div>
     <div class="commandes">
-      <img v-if="photos.length" class="derniere" :src="photos.at(-1)!.url" :alt="`Dernière photo : ${photos.at(-1)!.etape}`">
+      <button v-if="photos.length" type="button" class="derniere" :aria-label="`Revoir la dernière photo : ${photos.at(-1)!.etape}`" @click="montrer(photos.at(-1)!, true)"><img :src="photos.at(-1)!.url" alt=""></button>
       <span v-else class="derniere vide"></span>
-      <button v-if="etape" type="button" class="declencheur" :disabled="occupe || !cle" aria-label="Prendre la photo" @click="prendre"><i></i></button>
+      <button v-if="etape" type="button" class="declencheur" :disabled="occupe || !cle || !!apercu" aria-label="Prendre la photo" @click="prendre"><i></i></button>
       <button v-else type="button" class="terminer" :disabled="!cle" @click="terminer">Créer le certificat</button>
       <button type="button" class="rond" aria-label="Changer de caméra" @click="basculer"><Icone nom="camera" /></button>
     </div>
@@ -243,19 +262,27 @@ async function terminer() {
 .pastille.warn{background:#B45309}
 .pastille.temps{margin-left:auto;flex:none}
 .rappel{position:absolute;left:12px;right:12px;bottom:10px;margin:0;background:rgba(0,0,0,.6);border-radius:12px;padding:6px 10px;font-size:13px}
-.apercu{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(11,25,44,.94);padding:16px}
-.apercu img{max-width:100%;max-height:calc(100% - 80px);object-fit:contain;border-radius:12px;border:3px solid var(--green)}
+.apercu{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:rgba(11,25,44,.96);padding:12px 16px}
+.titre-apercu{margin:0;font-weight:700;font-size:15px;text-align:center}
+.apercu img{max-width:100%;min-height:0;flex:0 1 auto;object-fit:contain;border-radius:12px;border:3px solid var(--green)}
+.apercu.alerte img{border-color:#F59E0B}
+.apercu .pastille{text-align:center}
 .choix{display:flex;gap:10px}
 .choix button{min-width:130px}
+.garder{position:relative;overflow:hidden}
+.jauge{position:absolute;left:0;bottom:0;height:4px;width:100%;background:var(--navy);opacity:.5;transform-origin:left;animation:vider linear forwards}
+@keyframes vider{to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.jauge{animation:none}}
 .sombre{background:#1E293B;color:#fff}
 .secondaires{display:flex;justify-content:center;gap:6px;min-height:48px;padding:2px 8px}
 .commandes{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px max(20px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
-.derniere{flex:none;width:50px;height:50px;border-radius:10px;object-fit:cover;border:2px solid var(--green)}
+.derniere{flex:none;width:50px;height:50px;min-height:0;padding:0;border-radius:10px;overflow:hidden;background:none;border:2px solid var(--green)}
+.derniere img{width:100%;height:100%;object-fit:cover;display:block}
 .derniere.vide{border:0}
 .declencheur{width:78px;height:78px;border-radius:50%;padding:0;background:none;border:4px solid #fff}
 .declencheur i{width:62px;height:62px;border-radius:50%;background:var(--cyan)}
 .terminer{min-height:60px}
 .rond{flex:none;width:50px;height:50px;min-height:0;border-radius:50%;padding:0;background:#1E293B;color:#fff}
 /* Petit écran en hauteur (iPhone SE, Safari avec ses barres) : on rend de la place à la caméra. */
-@media (max-height:680px){.consigne{font-size:15px;padding:6px 10px}.code-ecrit{font-size:13px}.declencheur{width:64px;height:64px}.declencheur i{width:50px;height:50px}.apercu img{max-height:calc(100% - 70px)}}
+@media (max-height:680px){.consigne{font-size:15px;padding:6px 10px}.code-ecrit{font-size:13px}.declencheur{width:64px;height:64px}.declencheur i{width:50px;height:50px}.titre-apercu{font-size:14px}}
 </style>
