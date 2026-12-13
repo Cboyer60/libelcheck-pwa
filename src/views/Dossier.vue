@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { codeFromText, newCode, nomDossier, plateformeDuTexte, PLATEFORMES, type Article, type Plateforme, type Role } from '../lib/preuve'
 import { CATEGORIES, devinerCategorie, formatPoids, GROUPES, poidsAttendu } from '../lib/poids'
@@ -10,6 +10,8 @@ import { surOrdinateur } from '../lib/installation'
 import type { ResultatCapture } from '../lib/navigateur'
 import Resultat from '../components/Resultat.vue'
 import { enregistrer } from '../lib/galerie'
+import Icone from '../components/Icone.vue'
+import { assistant } from '../lib/ecran'
 
 const route = useRoute(), router = useRouter()
 const code = computed(() => codeFromText(route.params.code))
@@ -68,6 +70,20 @@ const creerCode = () => router.push({ path: '/d/' + newCode(), query: { ...route
 // Refaire : même rôle, même article ; le dossier déjà pris reste dans « Mes dossiers ».
 function recommencer() { if (confirm('Refaire toutes les photos ? Le dossier déjà pris reste dans « Mes dossiers ».')) resultat.value = null }
 // Rangée dans la galerie dès la fin : un onglet fermé ne perd plus la prise. Un échec ne bloque pas le résultat.
+// Assistant par étapes : code, vente (plateforme puis rôle), article pour le vendeur, photos.
+// La prise et le résultat ont leur propre écran ; l'assistant n'en montre que les étapes d'avant.
+const etape = computed(() => {
+  if (!code.value) return 1
+  if (!plateforme.value || !role.value) return 2
+  if (role.value === 'vendeur' && !articleValide.value) return 3
+  return 0
+})
+const total = computed(() => (role.value === 'acheteur' ? 3 : 4))
+watchEffect(() => (assistant.value = !ordinateur && etape.value > 0))
+onBeforeUnmount(() => (assistant.value = false))
+// ‹ : l'étape d'avant (lien ouvert directement : l'accueil) ; ✕ : on quitte le dossier.
+const precedent = () => (history.state?.back ? router.back() : router.push('/'))
+
 function fin(r: ResultatCapture) {
   resultat.value = r
   sauvegarde.value = null
@@ -76,6 +92,14 @@ function fin(r: ResultatCapture) {
 </script>
 
 <template>
+  <header v-if="assistant" class="assistant noprint">
+    <div class="barre">
+      <button type="button" class="nu" aria-label="Étape précédente" @click="precedent"><Icone nom="retour" :taille="28" /></button>
+      <span>Étape {{ etape }} sur {{ total }}</span>
+      <button type="button" class="nu" aria-label="Quitter le dossier" @click="router.push('/')"><Icone nom="fermer" :taille="24" /></button>
+    </div>
+    <div class="progression" aria-hidden="true"><i v-for="n in total" :key="n" :class="{ fait: n < etape, courant: n === etape }"></i></div>
+  </header>
   <SurTelephone v-if="ordinateur" />
   <section v-else-if="!code">
     <h1>{{ role === 'acheteur' ? 'Je reçois un colis' : role === 'vendeur' ? "J'envoie un colis" : 'Photographier un colis' }}</h1>
@@ -96,21 +120,21 @@ function fin(r: ResultatCapture) {
   </section>
 
   <section v-else-if="!plateforme">
-    <h1>Dossier <span class="code">{{ code }}</span></h1>
+    <h1>Où a eu lieu la vente ?</h1>
+    <p class="note">Dossier <span class="code">{{ code }}</span></p>
     <div v-if="!role" class="protege">
       <p><b>Ce colis est protégé par LibelCheck.</b></p>
       <p><b>Vous le recevez ?</b> Photographiez son ouverture : 1 minute, gratuit, sans compte. Vos photos vous protègent si le colis est vide ou l'article différent.</p>
       <p><b>Vous l'envoyez ?</b> Photographiez l'emballage pour vous protéger d'un faux litige.</p>
     </div>
-    <p>Pour commencer : sur quelle plateforme a eu lieu la vente ?</p>
     <div class="big">
       <button v-for="id in (Object.keys(PLATEFORMES) as Plateforme[])" :key="id" type="button" @click="avancer({ p: id })">{{ PLATEFORMES[id].nom }}</button>
     </div>
   </section>
 
   <section v-else-if="!role">
-    <h1>Dossier <span class="code">{{ nomDossier(code, plateforme) }}</span></h1>
-    <p>Qui êtes-vous ?</p>
+    <h1>Qui êtes-vous ?</h1>
+    <p class="note">Dossier <span class="code">{{ nomDossier(code, plateforme) }}</span></p>
     <div class="big">
       <button type="button" class="choix" @click="avancer({ r: 'acheteur' })"><b>Je reçois ce colis</b><small>Je photographie l'ouverture</small></button>
       <button type="button" class="choix alt" @click="avancer({ r: 'vendeur' })"><b>J'emballe ce colis</b><small>Je photographie l'emballage</small></button>
@@ -120,6 +144,7 @@ function fin(r: ResultatCapture) {
 
   <section v-else-if="role === 'vendeur' && !articleValide">
     <h1>Ce que vous envoyez</h1>
+    <p class="note">Dossier <span class="code">{{ nomDossier(code, plateforme) }}</span></p>
     <p>Ces informations figurent sur le certificat. En cas de litige, la plateforme peut comparer le poids attendu à celui enregistré par le transporteur.</p>
     <form class="article" @submit.prevent="declarer">
       <label for="intitule">Intitulé de l'annonce</label>
@@ -147,6 +172,14 @@ function fin(r: ResultatCapture) {
 <style scoped>
 .article{display:grid;gap:6px;max-width:480px}
 .article .note{margin:0}
+.assistant{position:sticky;top:0;z-index:5;background:var(--slate);margin:-4px calc(-1 * max(16px,env(safe-area-inset-right))) 8px calc(-1 * max(16px,env(safe-area-inset-left)));padding:env(safe-area-inset-top) max(8px,env(safe-area-inset-right)) 10px max(8px,env(safe-area-inset-left));margin-bottom:18px}
+.assistant .barre{display:flex;align-items:center;justify-content:space-between}
+.assistant .barre span{font-size:14px;font-weight:600;color:var(--mute)}
+.nu{background:none;border:0;color:var(--navy);min-width:48px;min-height:48px;padding:0}
+.progression{display:flex;gap:4px;padding:0 8px}
+.progression i{flex:1;height:4px;border-radius:2px;background:#CBD5E1}
+.progression i.fait{background:var(--cyan)}
+.progression i.courant{background:var(--navy)}
 .saisie-code{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:center;margin:16px 0}
 .saisie-code label{grid-column:1/-1;font-weight:700;color:var(--navy)}
 .sans-qr{margin-top:20px;background:#fff;border:1px solid var(--rule);border-radius:18px;padding:16px}
