@@ -16,7 +16,7 @@ test('accueil : les deux tuiles, pas de derniers dossiers au premier lancement',
   await expect(page.getByRole('heading', { name: 'Derniers dossiers' })).toHaveCount(0)
 })
 
-test('vendeur : code créé, plateforme, article, 5 photos, certificat PDF', async ({ page }, info) => {
+test('vendeur : code créé, plateforme, article, 4 photos sans balance, certificat PDF', async ({ page }, info) => {
   await fausseCamera(page) // pas de QR filmé : le code est écrit à la main
   await page.goto('./')
   await page.getByRole('link', { name: /Je vends/ }).click()
@@ -41,23 +41,24 @@ test('vendeur : code créé, plateforme, article, 5 photos, certificat PDF', asy
   await page.getByRole('button', { name: 'Continuer vers les photos' }).click()
 
   await expect(page.getByText(`Écrivez au feutre sur la fermeture : VIN-${code}`)).toBeVisible()
-  await expect(page.getByText('Photo 1/5')).toBeVisible()
+  await expect(page.getByText('Photo 1/4')).toBeVisible()
   // Refaire depuis l'aperçu : la photo est retirée, on reste à l'étape 1.
   await cameraPrete(page)
   await page.getByRole('button', { name: 'Prendre la photo' }).click()
   await page.getByRole('button', { name: 'Refaire' }).click()
   await expect(page.getByText('Photo 1 retirée : reprenez-la.')).toBeVisible()
-  await expect(page.getByText('Photo 1/5')).toBeVisible()
+  await expect(page.getByText('Photo 1/4')).toBeVisible()
 
+  // Sans balance déclarée dans le profil (0.10.0) : pas de photo sur la balance, ni Passer ni Terminer.
+  await expect(page.getByRole('button', { name: /^Passer/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Terminer' })).toHaveCount(0)
   await prendre(page, 4)
-  await expect(page.getByText('Le colis sur la balance, poids lisible (facultatif)')).toBeVisible()
-  await prendre(page, 1)
   await expect(page.getByText('Toutes les photos sont prises.')).toBeVisible()
   await page.getByRole('button', { name: 'Créer le certificat' }).click()
 
   await expect(page.getByRole('heading', { name: `Dossier VIN-${code}` })).toBeVisible()
   await expect(page.getByRole('heading', { name: /^Conformité (complète|partielle|faible)$/ })).toBeVisible()
-  await expect(page.getByText('5 photos signées · côté vendeur')).toBeVisible()
+  await expect(page.getByText('4 photos signées · côté vendeur')).toBeVisible()
   await expect(page.getByText(/Jean Levi's 501 taille 32 \(1 × Jean \/ pantalon\)/)).toBeVisible()
   await expect(messageRangement(page)).toBeVisible()
 
@@ -141,13 +142,13 @@ test('bouton retour du navigateur : une étape à la fois, confirmation avant de
   await page.goForward()
   await page.getByRole('button', { name: 'Continuer vers les photos' }).click()
   await prendre(page, 1)
-  await expect(page.getByText('Photo 2/5')).toBeVisible()
+  await expect(page.getByText('Photo 2/4')).toBeVisible()
 
   // Refus : on reste sur la prise, photo gardée.
   page.once('dialog', d => { expect(d.message()).toBe('Quitter maintenant ? La photo déjà prise sera perdue.'); d.dismiss() })
   await page.goBack()
   await expect(page).toHaveURL(/&a=1$/)
-  await expect(page.getByText('Photo 2/5')).toBeVisible()
+  await expect(page.getByText('Photo 2/4')).toBeVisible()
   await expect(page.getByRole('button', { name: /^Revoir la dernière photo/ })).toBeVisible()
 
   // Acceptation, par la croix de la prise cette fois : le dossier est quitté, retour à l'accueil.
@@ -158,6 +159,7 @@ test('bouton retour du navigateur : une étape à la fois, confirmation avant de
 })
 
 test('assistant : ‹ recule d\'une étape, ✕ quitte le dossier', async ({ page }) => {
+  await fausseCamera(page) // le scanner s'ouvre plus bas, sans carte caméra
   await page.goto('./')
   await page.getByRole('link', { name: /Je vends/ }).click()
   await page.getByRole('button', { name: 'Créer un code' }).click()
@@ -201,17 +203,19 @@ test('Mes dossiers : ouvrir un dossier depuis l\'accueil, revenir à la liste', 
   await expect(page.getByRole('heading', { name: 'Derniers dossiers' })).toBeVisible()
   await page.getByRole('link', { name: new RegExp(`LBC-${CODE_QR} · Acheteur`) }).click()
   await expect(page).toHaveURL(/#\/dossiers\?id=/)
-  await expect(page.getByRole('heading', { name: `Dossier LBC-${CODE_QR}` })).toBeVisible()
+  // Barre du dossier (0.10.0) : code et « Acheteur · date » dans le h1, plus de h1 « Dossier … ».
+  await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^LBC-${CODE_QR} Acheteur · \\d`) })).toBeVisible()
+  await expect(page.getByRole('heading', { name: `Dossier LBC-${CODE_QR}` })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Refaire les photos' })).toHaveCount(0) // ouvert depuis la galerie
 
-  // Ouvert depuis l'accueil, « ‹ Mes dossiers » mène quand même à la liste (0.8.1).
-  await page.getByRole('button', { name: '‹ Mes dossiers' }).click()
+  // Ouvert depuis l'accueil, le retour de la barre mène quand même à la liste (0.8.1).
+  await page.getByRole('button', { name: 'Retour à Mes dossiers' }).click()
   await expect(page.getByRole('heading', { name: 'Mes dossiers' })).toBeVisible()
   await expect(page).toHaveURL(/#\/dossiers$/)
 
   // Ouvert depuis la liste, le retour du navigateur ferme le dossier.
   await page.getByRole('button', { name: new RegExp(`LBC-${CODE_QR} · Acheteur`) }).click()
-  await expect(page.getByRole('heading', { name: `Dossier LBC-${CODE_QR}` })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^LBC-${CODE_QR}`) })).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'Mes dossiers' })).toBeVisible()
   await expect(page).toHaveURL(/#\/dossiers$/)

@@ -2,7 +2,7 @@
 
 La preuve photo de ce qu'il y avait dans le colis, pour les ventes entre particuliers sur Vinted et Leboncoin.
 
-- **Le vendeur** colle un QR LibelCheck sur la fermeture du colis (ou y écrit un code au feutre), puis photographie l'emballage dans l'ordre demandé : article, calage, colis fermé avec le QR, bordereau, balance.
+- **Le vendeur** colle un QR LibelCheck sur la fermeture du colis (ou y écrit un code au feutre), puis photographie l'emballage dans l'ordre demandé : article, calage, colis fermé avec le QR, bordereau, et la balance s'il en a déclaré une dans son profil.
 - **L'acheteur** scanne le même QR dans l'application et photographie l'ouverture : colis fermé, colis ouvert, article sorti.
 - **Chacun** obtient un certificat PDF : les photos, leur heure et leur ordre, signés par son téléphone. L'onglet « Vérifier » contrôle qu'un certificat n'a pas été retouché.
 
@@ -52,8 +52,10 @@ Playwright compile l'appli (`npm run build`), la sert avec `vite preview` sur le
 
 | Fichier | Ce qui est vérifié |
 | --- | --- |
-| `parcours.spec.ts` | accueil ; vendeur (code créé, plateforme, article et catégorie devinée, 5 photos avec Garder/Refaire, résultat, PDF téléchargé) ; acheteur (scanner ouvert seul, QR lu, photos, résultat) ; QR imprimé `?c=` ; assistant par étapes (‹ étape précédente, ✕ quitter, onglets masqués), bouton retour du navigateur étape par étape et confirmation avant de quitter la prise ; Mes dossiers |
+| `parcours.spec.ts` | accueil ; vendeur (code créé, plateforme, article et catégorie devinée, 4 photos sans balance avec Garder/Refaire, résultat, PDF téléchargé) ; acheteur (scanner ouvert seul, QR lu, photos, résultat) ; QR imprimé `?c=` ; assistant par étapes (‹ étape précédente, ✕ quitter, onglets masqués), bouton retour du navigateur étape par étape et confirmation avant de quitter la prise ; Mes dossiers (barre « Retour à Mes dossiers ») |
 | `apercu.spec.ts` | aperçu après la prise : sans alerte, compte à rebours et photo gardée seule au bout de 5 s ; avec alerte (QR non lu, écart < 3 s), pas de validation automatique ; vignette « Revoir la dernière photo » (Fermer, Refaire) |
+| `camera.spec.ts` | carte « L'appareil photo » avant la première caméra : Continuer (plus jamais ensuite), Retour (scanner et étape photos), autorisation refusée (consignes, Réessayer). Les autres fichiers la marquent comme déjà vue via `fausseCamera` |
+| `profil.spec.ts` | rond « Profil » de l'accueil (initiales du prénom), retour ; interrupteur balance : 5e photo vendeur avec « Passer » ; suppression d'un dossier en tapant son code |
 | `verifier.spec.ts` | certificat PDF et JSON produits par l'appli : intacts acceptés, modifiés refusés |
 | `application.spec.ts` | bannière « Nouvelle version disponible » selon `version.json` ; manifeste, service worker, accueil rechargé hors ligne |
 | `ordinateur.spec.ts` | prise bloquée et installation non proposée sans écran tactile |
@@ -92,14 +94,16 @@ src/
   main.ts          routeur (#), réécriture de ?c=CODE en #/d/CODE
   App.vue          onglets Accueil / Dossiers / Vérifier / QR, masqués pendant un dossier
   views/
-    Accueil.vue    tuiles Je vends / Je reçois, derniers dossiers, mise à jour
+    Accueil.vue    rond Profil, tuiles Je vends / Je reçois, derniers dossiers, mise à jour
     Dossier.vue    parcours d'un dossier, en assistant « Étape n sur N » : code, vente (?p= plateforme, ?r= rôle), article (?a=1), prise, résultat
-    MesDossiers.vue  galerie des dossiers pris sur ce téléphone (?id= pour en ouvrir un)
+    MesDossiers.vue  galerie des dossiers pris sur ce téléphone (?id= pour en ouvrir un), suppression par code tapé
+    Profil.vue     prénom (initiales) et « J'ai une balance », gardés sur le téléphone
     Verifier.vue   contrôle d'un certificat PDF ou JSON et des photos jointes
     Planche.vue    planche de 12 QR à imprimer
   components/
     Capture.vue    caméra, étapes, chaîne signée, aperçu Garder (auto 5 s)/Refaire, vignette pour revoir
     ScannerQR.vue  lecture du QR du colis dans l'appli
+    CarteCamera.vue  explication avant la première caméra, consignes si elle est bloquée
     Resultat.vue   conformité, photos, PDF à télécharger ou partager
     SurTelephone.vue  écran « Continuez sur votre téléphone » (ordinateur)
     Installer.vue  invitation à installer l'appli
@@ -108,7 +112,8 @@ src/
     etapes.ts      étapes de prise par rôle, bornes de temps entre photos
     poids.ts       catégories, catégorie devinée d'après l'intitulé, poids attendu du colis
     pdf.ts         création et relecture du certificat PDF (pdf-lib)
-    navigateur.ts  clé d'installation (IndexedDB), lecture de QR (BarcodeDetector ou jsQR)
+    navigateur.ts  clé d'installation (IndexedDB), lecture de QR (BarcodeDetector ou jsQR), état de l'autorisation caméra
+    profil.ts      réglages du profil (prénom, balance) gardés dans localStorage
     galerie.ts     dossiers rangés dans IndexedDB ; base.ts ouvre la base
     version.ts     version affichée, version publiée, mise à jour
     installation.ts  ordinateur ou téléphone, appli installée, invitation à installer

@@ -17,7 +17,7 @@ test('aperçu sans alerte : compte à rebours, photo gardée seule, vignette pou
   await declencheur(page).click()
 
   await expect(apercu(page)).not.toHaveClass(/alerte/)
-  await expect(apercu(page).getByText("Photo 1/5 · L'article, bien éclairé")).toBeVisible()
+  await expect(apercu(page).getByText("Photo 1/4 · L'article, bien éclairé")).toBeVisible()
   await expect(page.getByRole('button', { name: 'Refaire' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Garder \(automatique dans [1-5] s\)$/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Garder (automatique dans 3 s)' })).toBeVisible() // il décompte
@@ -25,7 +25,7 @@ test('aperçu sans alerte : compte à rebours, photo gardée seule, vignette pou
 
   // Aucun clic : l'aperçu se ferme seul et la photo est gardée.
   await expect(photoPrise(page)).toBeHidden({ timeout: 8000 })
-  await expect(page.getByText('Photo 2/5')).toBeVisible()
+  await expect(page.getByText('Photo 2/4')).toBeVisible()
   await expect(declencheur(page)).toBeEnabled()
 
   // La vignette rouvre la dernière photo, sans compte à rebours.
@@ -35,13 +35,13 @@ test('aperçu sans alerte : compte à rebours, photo gardée seule, vignette pou
   await expect(page.getByRole('button', { name: /^Garder/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Fermer' }).click()
   await expect(page.getByRole('img', { name: 'La dernière photo prise' })).toBeHidden()
-  await expect(page.getByText('Photo 2/5')).toBeVisible()
+  await expect(page.getByText('Photo 2/4')).toBeVisible()
 
   // « Refaire » depuis la vignette retire la photo (l'ancien « Reprendre »).
   await vignette.click()
   await page.getByRole('button', { name: 'Refaire' }).click()
   await expect(page.getByText('Photo 1 retirée : reprenez-la.')).toBeVisible()
-  await expect(page.getByText('Photo 1/5')).toBeVisible()
+  await expect(page.getByText('Photo 1/4')).toBeVisible()
   await expect(vignette).toHaveCount(0)
 })
 
