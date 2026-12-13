@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -13,6 +14,8 @@ export default defineConfig({
   base: './',
   define: { __VERSION__: JSON.stringify(version), __COMMIT__: JSON.stringify(commit) },
   server: { port: 5180, strictPort: true },
+  // Les tests de bout en bout (e2e/) sont joués par Playwright, pas par vitest.
+  test: { include: ['src/**/*.test.ts'] },
   plugins: [
     vue(),
     // version.json, hors précache : l'appli le relit sur le réseau pour savoir si une version plus récente est publiée.
