@@ -1,6 +1,6 @@
 // Briques qui ont besoin du navigateur : clé d'installation (IndexedDB) et lecture de QR.
 import jsQR from 'jsqr'
-import { codeFromText } from './preuve'
+import { codeFromText, sha256Hex } from './preuve'
 import { ouvrirBase, req } from './base'
 
 export interface CleInstallation { keys: CryptoKeyPair; ephemere: boolean }
@@ -16,12 +16,21 @@ export async function cleInstallation(): Promise<CleInstallation> {
     let keys = await req<CryptoKeyPair | undefined>(db.transaction('cles').objectStore('cles').get('installation'))
     if (!keys) {
       keys = await gen()
-      await req(db.transaction('cles', 'readwrite').objectStore('cles').put(keys, 'installation'))
+      const t = db.transaction('cles', 'readwrite').objectStore('cles')
+      await Promise.all([req(t.put(keys, 'installation')), req(t.put(new Date().toISOString(), 'installation-date'))])
     }
     return { keys, ephemere: false }
   } catch {
     return { keys: await gen(), ephemere: true }
   }
+}
+
+/** Pour le profil : empreinte de la clé publique (la même que sur les certificats), date de création si connue (clés depuis la 0.11.0). */
+export async function infoCle(): Promise<{ empreinte: string; cree: string | null; ephemere: boolean; protegee: boolean }> {
+  const k = await cleInstallation()
+  const empreinte = (await sha256Hex(new Blob([await crypto.subtle.exportKey('spki', k.keys.publicKey)]))).slice(0, 16)
+  const cree = k.ephemere ? null : await ouvrirBase().then(db => req<string | undefined>(db.transaction('cles').objectStore('cles').get('installation-date'))).catch(() => undefined)
+  return { empreinte, cree: cree ?? null, ephemere: k.ephemere, protegee: await navigator.storage?.persisted?.().catch(() => false) ?? false }
 }
 
 /** Demande au navigateur de ne pas effacer nos données (Safari efface après 7 jours sans visite). */

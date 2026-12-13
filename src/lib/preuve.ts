@@ -1,6 +1,6 @@
 // Logique de preuve, sans accès au DOM : testée avec vitest (src/lib/preuve.test.ts).
 
-export interface Etape { texte: string; qr?: boolean; facultatif?: boolean; balance?: boolean }
+export interface Etape { texte: string; aide?: string; qr?: boolean; facultatif?: boolean; balance?: boolean }
 export interface Bornes { min: number; max: number }
 
 /** Ce qui est enchaîné et signé pour chaque photo. */
@@ -15,8 +15,10 @@ export interface Maillon {
 export interface PhotoCertifiee extends Maillon { maillon: string; signature: string; taille: number; resolution: string; fichier: string }
 /** Ce que le vendeur déclare envoyer ; la fourchette est figée à la prise (poids.ts peut évoluer). */
 export interface Article { intitule: string; categorie: string; nombre: number; poids_attendu_g: readonly [number, number] | null }
-export interface Conformite { niveau: 'complet' | 'partiel' | 'faible'; raisons: string[] }
-export const NIVEAUX: Record<Conformite['niveau'], string> = { complet: 'Conformité complète', partiel: 'Conformité partielle', faible: 'Conformité faible' }
+export interface Critere { nom: string; points: number; max: number }
+// score et criteres : certificats depuis la 0.11.0 ; les plus anciens n'ont que le niveau.
+export interface Conformite { niveau: 'complet' | 'partiel' | 'faible'; raisons: string[]; score?: number; criteres?: Critere[] }
+export const NIVEAUX: Record<Conformite['niveau'], string> = { complet: 'Confiance élevée', partiel: 'Confiance moyenne', faible: 'Confiance faible' }
 export interface Certificat {
   application: 'LibelCheck'
   version: string
@@ -126,24 +128,53 @@ export async function verifyChain(cert: ChaineSignee): Promise<string[]> {
 const DERIVE_MAX_MS = 2000
 
 /**
- * Niveau de conformité : on avertit, on ne bloque jamais.
- * Complet : aucun problème. Partiel : un seul. Faible : photo obligatoire manquante, QR jamais lu, ou plusieurs problèmes.
+ * Indice de confiance sur 100, calculé seulement à partir des données signées des photos (et de l'état de la clé).
+ * On avertit, on ne bloque jamais. Barème :
+ * photos demandées 30 · lien avec le colis (QR) 25 · rythme des photos 20 · cohérence de l'horloge 15 · appareil et clé 10.
+ * Photo obligatoire manquante ou QR d'un autre dossier : 49 au plus. Paliers : 85 élevée, 60 moyenne, sinon faible.
  */
-export function conformite(photos: Maillon[], etapes: Etape[], code: string, { min, max }: Bornes): Conformite {
+export function conformite(photos: Maillon[], etapes: Etape[], code: string, { min, max }: Bornes,
+  appareil: { cleEphemere: boolean; persistant: boolean } = { cleEphemere: false, persistant: true }): Conformite {
   const raisons: string[] = []
-  let graves = 0
   const faites = new Set(photos.map(p => p.etape))
-  for (const e of etapes) if (!e.facultatif && !faites.has(e.texte)) { raisons.push(`Photo manquante : ${e.texte}`); graves++ }
-  const avecQr = photos.filter(p => etapes.find(e => e.texte === p.etape)?.qr)
-  if (avecQr.length && !avecQr.some(p => p.qr === code)) { raisons.push('QR du dossier jamais lu sur les photos'); graves++ }
-  else for (const p of avecQr) if (p.qr !== code) raisons.push(`QR du dossier non lu sur la photo ${p.rang}`)
+  const proportion = (ok: number, total: number, pts: number) => (total ? Math.round(pts * ok / total) : pts)
+
+  const obligatoires = etapes.filter(e => !e.facultatif)
+  const manquantes = obligatoires.filter(e => !faites.has(e.texte))
+  for (const e of manquantes) raisons.push(`Photo manquante : ${e.texte}`)
+
+  // Sans étape QR (code écrit au feutre), le lien n'est pas vérifiable automatiquement : demi-note.
+  const etapesQr = etapes.filter(e => e.qr)
+  const avecQr = photos.filter(p => etapesQr.some(e => e.texte === p.etape))
+  const lus = avecQr.filter(p => p.qr === code).length
+  const autreQr = photos.find(p => p.qr && p.qr !== code)
+  if (autreQr) raisons.push(`QR d'un autre dossier sur la photo ${autreQr.rang} (${autreQr.qr})`)
+  if (etapesQr.length && avecQr.length && !lus && !autreQr) raisons.push('QR du dossier jamais lu sur les photos')
+  else for (const p of avecQr) if (p.qr !== code && p !== autreQr) raisons.push(`QR du dossier non lu sur la photo ${p.rang}`)
+
+  let rythmeOk = 0, horlogeOk = 0
   for (let i = 1; i < photos.length; i++) {
     const a = photos[i - 1], b = photos[i], ms = b.chrono_ms - a.chrono_ms, s = Math.round(ms / 1000)
     if (s < min) raisons.push(`Photos ${a.rang} et ${b.rang} trop rapprochées : ${s} s (minimum ${min} s)`)
-    if (s > max) raisons.push(`Photos ${a.rang} et ${b.rang} trop espacées : ${s} s (maximum ${max} s)`)
+    else if (s > max) raisons.push(`Photos ${a.rang} et ${b.rang} trop espacées : ${s} s (maximum ${max} s)`)
+    else rythmeOk++
     const derive = Math.abs(Date.parse(b.heure_tel) - Date.parse(a.heure_tel) - ms)
     if (derive > DERIVE_MAX_MS) raisons.push(`Photos ${a.rang} et ${b.rang} : l'horloge du téléphone et le chrono diffèrent de ${Math.round(derive / 1000)} s (mise en veille ou heure changée)`)
+    else horlogeOk++
   }
-  const niveau = graves || raisons.length > 1 ? 'faible' : raisons.length ? 'partiel' : 'complet'
-  return { niveau, raisons }
+  if (appareil.cleEphemere) raisons.push('Clé de signature jetable (navigation privée) : rien ne relie ce dossier aux autres de ce téléphone')
+  if (!appareil.persistant) raisons.push('Données du téléphone non protégées : le navigateur peut effacer la clé')
+
+  const ecarts = Math.max(0, photos.length - 1)
+  const criteres: Critere[] = [
+    { nom: 'Photos demandées', points: proportion(obligatoires.length - manquantes.length, obligatoires.length, 30), max: 30 },
+    { nom: 'Lien avec le colis (QR)', points: autreQr ? 0 : etapesQr.length ? proportion(lus, etapesQr.length, 25) : 12, max: 25 },
+    { nom: 'Rythme des photos', points: proportion(rythmeOk, ecarts, 20), max: 20 },
+    { nom: "Cohérence de l'horloge", points: proportion(horlogeOk, ecarts, 15), max: 15 },
+    { nom: 'Appareil et clé', points: (appareil.cleEphemere ? 0 : 6) + (appareil.persistant ? 4 : 0), max: 10 },
+  ]
+  const total = criteres.reduce((n, c) => n + c.points, 0)
+  const score = manquantes.length || autreQr ? Math.min(total, 49) : total
+  const niveau = score >= 85 ? 'complet' : score >= 60 ? 'partiel' : 'faible'
+  return { niveau, raisons, score, criteres }
 }

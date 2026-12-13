@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { formatPoids, nomCategorie } from '../lib/poids'
-import { nomDossier, NIVEAUX, sha256Hex, verifyChain, type Certificat, type PhotoCertifiee } from '../lib/preuve'
+import { conformite, nomDossier, NIVEAUX, sha256Hex, verifyChain, type Certificat, type PhotoCertifiee } from '../lib/preuve'
+import { BORNES, etapesDuCertificat } from '../lib/etapes'
+import { rechargerSur, versionPerimee } from '../lib/version'
 
 interface Bilan { ok: boolean; titre: string; detail: string }
 interface LignePhoto { nom: string; url: string; hash: string; trouvee?: PhotoCertifiee }
@@ -50,6 +52,10 @@ async function choisirCertificat(e: Event) {
       ? { ok: false, titre: 'Dossier altéré', detail: `Le dossier a été modifié après la prise : ${erreurs.join(' ; ')}.` }
       : { ok: true, titre: 'Dossier intact', detail: `${c.photos.length} photos, dans l'ordre de prise, signées par le même téléphone. Rien n'a été retiré, ajouté ni modifié depuis.` }
     comparer()
+  } catch (e) {
+    // Page ouverte avant une publication : le lecteur PDF de cette version n'est plus en ligne.
+    if (!versionPerimee(e)) throw e
+    if (!rechargerSur('/verifier')) bilan.value = { ok: false, titre: 'Application mise à jour', detail: 'LibelCheck vient d\'être mis à jour. Fermez puis rouvrez l\'application, et choisissez à nouveau le fichier.' }
   } finally {
     enCours.value = false
   }
@@ -82,7 +88,15 @@ function libererImages() {
 }
 onBeforeUnmount(() => { photos.value.forEach(p => URL.revokeObjectURL(p.url)); libererImages() })
 
-const niveau = computed(() => cert.value?.conformite?.niveau)
+const niveau = computed(() => indice.value?.niveau ?? cert.value?.conformite?.niveau)
+// L'indice n'est pas signé : on le recalcule à partir des photos signées, et on signale s'il a été retouché dans le fichier.
+const indice = computed(() => {
+  const c = cert.value
+  if (c?.conformite?.score === undefined) return null
+  return conformite(c.photos, etapesDuCertificat(c.role, c.photos.map(p => p.etape)), c.dossier, c.bornes_ecarts_s ?? BORNES,
+    { cleEphemere: c.installation.cle_ephemere, persistant: c.installation.stockage_persistant })
+})
+const raisons = computed(() => indice.value?.raisons ?? cert.value?.conformite.raisons ?? [])
 </script>
 
 <template>
@@ -117,9 +131,12 @@ const niveau = computed(() => cert.value?.conformite?.niveau)
           <dd>{{ cert.article.intitule }} ({{ cert.article.nombre }} × {{ nomCategorie(cert.article.categorie) }})<template v-if="cert.article.poids_attendu_g"><br>Colis attendu entre {{ formatPoids(cert.article.poids_attendu_g[0]) }} et {{ formatPoids(cert.article.poids_attendu_g[1]) }} : à comparer au poids du transporteur</template></dd>
         </template>
         <dt>Pris le</dt><dd>{{ date(cert.debut) }}</dd>
-        <dt>Conformité</dt><dd><span class="niveau" :class="niveau">{{ niveau && NIVEAUX[niveau] }}</span></dd>
+        <dt>{{ indice ? 'Indice de confiance' : 'Conformité' }}</dt>
+        <dd><b v-if="indice">{{ indice.score }}/100 </b><span class="niveau" :class="niveau">{{ niveau && NIVEAUX[niveau] }}</span>
+          <template v-if="indice && indice.score !== cert.conformite.score"><br><span class="warn">Le fichier annonce {{ cert.conformite.score }}/100 : l'indice a été modifié après la prise. Seul le recalcul ci-dessus compte.</span></template>
+        </dd>
       </dl>
-      <ul v-if="cert?.conformite.raisons.length" class="raisons"><li v-for="r in cert.conformite.raisons" :key="r">{{ r }}</li></ul>
+      <ul v-if="raisons.length" class="raisons"><li v-for="r in raisons" :key="r">{{ r }}</li></ul>
       <details v-if="cert" class="tech"><summary>Téléphone qui a signé</summary><span class="hash">{{ cert.installation.empreinte }}</span></details>
     </div>
   </section>

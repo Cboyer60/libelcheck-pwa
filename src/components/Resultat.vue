@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import Icone from './Icone.vue'
 import logoUrl from '../assets/logo-fond-sombre.png'
@@ -22,8 +22,9 @@ const enCours = ref(false), erreur = ref(''), perimee = ref(false), pdfFait = re
 // Rangement raté et PDF pas encore gardé : quitter perdrait tout.
 onBeforeRouteLeave(() => props.sauvegarde !== 'echec' || pdfFait.value || confirm('Ce dossier n\'est pas rangé sur ce téléphone et le PDF n\'a pas été enregistré. Quitter quand même ? Les photos seront perdues.'))
 const pdfPret = shallowRef<File | null>(null)
-// Sur téléphone, le menu Partager évite le PDF perdu dans une vue sans retour (PWA installée sur iPhone).
 const partage = typeof navigator.canShare === 'function' && matchMedia('(pointer: coarse)').matches
+// Appli installée sur iPhone : un PDF ouvert s'y affiche sans bouton retour. « Ouvrir » passe alors par le menu Partager.
+const iosInstallee = (navigator as Navigator & { standalone?: boolean }).standalone === true
 
 async function obtenirPdf(): Promise<File> {
   if (pdfPret.value) return pdfPret.value
@@ -35,25 +36,13 @@ async function obtenirPdf(): Promise<File> {
   const pdf = await creerPdf(cert.value, photos, { url: new URL('./', location.href.split('#')[0]).href, logo })
   return (pdfPret.value = new File([pdf as BlobPart], `libelcheck-${nom.value}-${cert.value.role}-certificat.pdf`, { type: 'application/pdf' }))
 }
-function telecharger(f: File) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(f)
-  a.download = f.name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
-}
-async function envoyerPdf() {
+// PDF préparé dès l'affichage : Ouvrir, Partager et Enregistrer répondent alors tout de suite, dans le geste de l'utilisateur
+// (iOS refuse le partage si le PDF a été créé entre-temps).
+const pdfUrl = ref('')
+async function preparerPdf() {
   enCours.value = true; erreur.value = ''
   try {
-    const f = await obtenirPdf()
-    if (partage && navigator.canShare({ files: [f] })) {
-      try { await navigator.share({ files: [f], title: f.name }); return void (pdfFait.value = true) } catch (e) {
-        if ((e as Error).name === 'AbortError') return // menu fermé par l'utilisateur
-        // Autre refus (souvent le geste trop ancien après la création du PDF) : on télécharge, un 2e appui repartagera.
-      }
-    }
-    telecharger(f)
-    pdfFait.value = true
+    pdfUrl.value = URL.createObjectURL(await obtenirPdf())
   } catch (e) {
     // Le dossier est déjà rangé dans « Mes dossiers » : recharger ne perd rien.
     if ((perimee.value = versionPerimee(e))) erreur.value = 'LibelCheck vient d\'être mis à jour. Rechargez pour créer le PDF : votre dossier est gardé dans « Mes dossiers ».'
@@ -62,6 +51,20 @@ async function envoyerPdf() {
     enCours.value = false
   }
 }
+onMounted(preparerPdf)
+onBeforeUnmount(() => URL.revokeObjectURL(pdfUrl.value))
+async function partager() {
+  const f = pdfPret.value
+  if (!f) return
+  try { await navigator.share({ files: [f], title: f.name }); pdfFait.value = true } catch (e) {
+    if ((e as Error).name !== 'AbortError') erreur.value = 'Le partage a été refusé : utilisez « Enregistrer ».'
+  }
+}
+function ouvrir(e: MouseEvent) {
+  pdfFait.value = true
+  if (iosInstallee && partage) { e.preventDefault(); partager() }
+}
+const empreinte = computed(() => cert.value.installation.empreinte.toUpperCase().match(/.{1,4}/g)?.join(' '))
 
 const article = computed(() => {
   const a = cert.value.article, pa = a?.poids_attendu_g
@@ -95,16 +98,33 @@ function legende(i: number) {
     <h1 v-if="!galerie">Dossier <span class="code">{{ nom }}</span></h1>
 
     <div class="carte verdict">
-      <span class="pastille-verdict" :class="cert.conformite.niveau"><Icone :nom="cert.conformite.niveau === 'complet' ? 'ok' : 'attention'" :taille="30" /></span>
-      <h2>{{ NIVEAUX[cert.conformite.niveau] }}</h2>
-      <p class="note">{{ cert.photos.length }} photo{{ cert.photos.length > 1 ? 's' : '' }} signée{{ cert.photos.length > 1 ? 's' : '' }} · {{ cert.role === 'vendeur' ? 'côté vendeur' : 'côté acheteur' }}</p>
+      <div class="tete-verdict">
+        <span v-if="cert.conformite.score !== undefined" class="jauge" :class="cert.conformite.niveau" :style="{ '--p': cert.conformite.score }" role="img" :aria-label="`Indice de confiance : ${cert.conformite.score} sur 100`"><b>{{ cert.conformite.score }}</b><small>/100</small></span>
+        <span v-else class="pastille-verdict" :class="cert.conformite.niveau"><Icone :nom="cert.conformite.niveau === 'complet' ? 'ok' : 'attention'" :taille="30" /></span>
+        <div>
+          <h2>{{ NIVEAUX[cert.conformite.niveau] }}</h2>
+          <p class="note">{{ cert.photos.length }} photo{{ cert.photos.length > 1 ? 's' : '' }} signée{{ cert.photos.length > 1 ? 's' : '' }} · {{ cert.role === 'vendeur' ? 'côté vendeur' : 'côté acheteur' }}</p>
+        </div>
+      </div>
+      <ul v-if="cert.conformite.criteres" class="criteres">
+        <li v-for="c in cert.conformite.criteres" :key="c.nom">
+          <span>{{ c.nom }}</span><b>{{ c.points }}/{{ c.max }}</b>
+          <i aria-hidden="true"><i :class="{ manque: c.points < c.max }" :style="{ width: `${(c.points / c.max) * 100}%` }"></i></i>
+        </li>
+      </ul>
       <ul v-if="cert.conformite.raisons.length" class="raisons"><li v-for="r in cert.conformite.raisons" :key="r">{{ r }}</li></ul>
     </div>
 
     <p v-if="sauvegarde === 'ok'" class="ok">✓ Rangé dans Mes dossiers sur ce téléphone.</p>
     <p v-else-if="sauvegarde === 'echec'" class="warn" role="alert">Non rangé sur ce téléphone (navigation privée ?) : enregistrez le PDF maintenant.</p>
 
-    <button type="button" class="plein-largeur" :disabled="enCours" @click="envoyerPdf"><Icone nom="partager" /> {{ enCours ? 'Création du PDF…' : partage ? 'Envoyer le certificat PDF' : 'Télécharger le certificat PDF' }}</button>
+    <a v-if="pdfUrl" class="btn plein-largeur" :href="pdfUrl" target="_blank" rel="noopener" @click="ouvrir"><Icone nom="document" /> Ouvrir le certificat PDF</a>
+    <button v-else type="button" class="plein-largeur" disabled>{{ enCours ? 'Création du PDF…' : 'PDF indisponible' }}</button>
+    <div v-if="pdfUrl" class="actions-pdf">
+      <button v-if="partage" type="button" class="alt" @click="partager"><Icone nom="partager" /> Partager</button>
+      <a class="btn alt" :href="pdfUrl" :download="pdfPret?.name" @click="pdfFait = true"><Icone nom="telecharger" /> Enregistrer</a>
+    </div>
+    <p class="note cle">Signé par la clé de ce téléphone <span class="hash">{{ empreinte }}</span></p>
     <p v-if="erreur" class="warn" role="alert">{{ erreur }}</p>
     <button v-if="perimee" type="button" class="alt plein-largeur" @click="rechargerSur('/dossiers', true)">Recharger et ouvrir Mes dossiers</button>
 
@@ -150,6 +170,21 @@ function legende(i: number) {
 .verdict .note{margin:0}
 .pastille-verdict{width:58px;height:58px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#FEF3C7;color:var(--warn)}
 .pastille-verdict.complet{background:#D1FAE5;color:var(--green-ink)}
+.tete-verdict{display:flex;align-items:center;justify-content:center;gap:16px;text-align:left}
+.tete-verdict .pastille-verdict{flex:none}
+.jauge{--c:var(--warn);flex:none;width:84px;height:84px;border-radius:50%;display:grid;place-content:center;text-align:center;line-height:1;background:radial-gradient(#fff 0 60%,transparent 61%),conic-gradient(var(--c) calc(var(--p) * 1%),var(--rule) 0)}
+.jauge.complet{--c:var(--green)}
+.jauge.faible{--c:#C93C3C}
+.jauge b{font-size:28px;color:var(--navy)}
+.jauge small{font-size:12px;color:var(--mute)}
+.criteres{list-style:none;padding:0;margin:14px 0 0;text-align:left;display:grid;gap:8px}
+.criteres li{display:grid;grid-template-columns:1fr auto;font-size:15px;gap:2px 8px}
+.criteres > li > i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--rule);overflow:hidden}
+.criteres > li > i > i{display:block;height:100%;background:var(--green)}
+.criteres > li > i > i.manque{background:#F59E0B}
+.actions-pdf{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin-top:8px}
+.cle{margin:8px 0 0;font-size:13px}
+.cle .hash{font-family:ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
 .raisons{text-align:left;font-size:15px;margin:10px 0 0;padding-left:1.2em}
 .article{display:flex;gap:10px;align-items:flex-start;margin:14px 0 0;font-size:15px}
 .article svg{flex:none;color:var(--cyan-ink)}

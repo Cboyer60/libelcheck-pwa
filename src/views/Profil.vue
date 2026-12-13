@@ -3,11 +3,18 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icone from '../components/Icone.vue'
 import { lister } from '../lib/galerie'
+import { infoCle } from '../lib/navigateur'
 import { aUneBalance, initiales, prenom } from '../lib/profil'
 import { VERSION } from '../lib/version'
 
 const nbDossiers = ref<number | null>(null)
-onMounted(() => lister().then(l => (nbDossiers.value = l.length), () => {}))
+const cle = ref<Awaited<ReturnType<typeof infoCle>> | null>(null)
+onMounted(() => {
+  lister().then(l => (nbDossiers.value = l.length), () => {})
+  infoCle().then(c => (cle.value = c), () => {})
+})
+const groupes = (h: string) => h.toUpperCase().match(/.{1,4}/g)?.join(' ')
+const jour = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { dateStyle: 'long' })
 const router = useRouter()
 const retour = () => (history.state?.back ? router.back() : router.push('/'))
 </script>
@@ -25,6 +32,20 @@ const retour = () => (history.state?.back ? router.back() : router.push('/'))
     </span>
   </div>
   <p class="note">Vos réglages restent sur ce téléphone. Le prénom sert seulement aux initiales, il n'apparaît dans aucun certificat.</p>
+
+  <h2>Clé de signature de ce téléphone</h2>
+  <div v-if="cle" class="carte cle">
+    <p class="empreinte"><Icone nom="cle" :taille="24" /> <span class="hash">{{ groupes(cle.empreinte) }}</span></p>
+    <p class="note">Empreinte de la clé publique, imprimée sur chaque certificat signé ici. Elle relie vos dossiers à ce téléphone.</p>
+    <dl>
+      <dt>Type</dt><dd>ECDSA P-256</dd>
+      <dt>Clé privée</dt><dd>{{ cle.ephemere ? 'jetable' : 'non exportable' }}</dd>
+      <dt>Créée le</dt><dd>{{ cle.cree ? jour(cle.cree) : 'date inconnue' }}</dd>
+      <dt>Données protégées</dt><dd :class="cle.protegee ? 'ok' : 'warn'">{{ cle.protegee ? 'oui' : 'non' }}</dd>
+    </dl>
+    <p v-if="cle.ephemere" class="note">Navigation privée : une nouvelle clé est créée à chaque dossier.</p>
+    <p v-else-if="!cle.protegee" class="note">Le navigateur peut effacer la clé et les dossiers s'il manque de place. Installer l'application sur l'écran d'accueil les protège mieux.</p>
+  </div>
 
   <h2>Mon matériel</h2>
   <label class="carte reglage">
@@ -64,4 +85,12 @@ input[role=switch]::after{content:'';position:absolute;left:3px;top:3px;width:26
 input[role=switch]:checked{background:var(--cyan)}
 input[role=switch]:checked::after{transform:translateX(20px)}
 .carte p{margin:4px 0}
+.cle .empreinte{display:flex;align-items:center;gap:10px;color:var(--cyan-ink)}
+.cle .hash{font:700 18px ui-monospace,monospace;letter-spacing:.06em;color:var(--navy)}
+.cle dl{grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0 0;padding:0;border:0;font-size:15px}
+.cle dd{margin-bottom:0}
+.cle dt{color:var(--mute)}
+.cle dd{margin:0;text-align:right}
+.cle dd.ok{color:var(--green-ink)}
+.cle dd.warn{color:var(--warn)}
 </style>
