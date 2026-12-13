@@ -5,6 +5,8 @@ import { codeFromText, newCode, nomDossier, plateformeDuTexte, PLATEFORMES, type
 import { CATEGORIES, devinerCategorie, formatPoids, GROUPES, poidsAttendu } from '../lib/poids'
 import Capture from '../components/Capture.vue'
 import ScannerQR from '../components/ScannerQR.vue'
+import SurTelephone from '../components/SurTelephone.vue'
+import { surOrdinateur } from '../lib/installation'
 import type { ResultatCapture } from '../lib/navigateur'
 import Resultat from '../components/Resultat.vue'
 import { enregistrer } from '../lib/galerie'
@@ -15,6 +17,7 @@ const code = computed(() => codeFromText(route.params.code))
 const manuscrit = computed(() => route.query.m === '1')
 // ?r=vendeur ou ?r=acheteur : choix fait sur l'accueil (« Je vends » / « Je reçois »), gardé jusqu'au dossier.
 const roleDemande = (): Role | null => (route.query.r === 'vendeur' || route.query.r === 'acheteur' ? route.query.r : null)
+const ordinateur = surOrdinateur()
 const saisie = ref(''), erreur = ref(false), scanner = ref(false)
 const plateforme = ref<Plateforme | null>(null)
 const role = ref<Role | null>(roleDemande())
@@ -62,7 +65,8 @@ function fin(r: ResultatCapture) {
 </script>
 
 <template>
-  <section v-if="!code">
+  <SurTelephone v-if="ordinateur" />
+  <section v-else-if="!code">
     <h1>{{ roleDemande() === 'acheteur' ? 'Je reçois un colis' : roleDemande() === 'vendeur' ? "J'envoie un colis" : 'Photographier un colis' }}</h1>
     <p v-if="roleDemande() === 'acheteur'">Scannez le QR LibelCheck collé sur le colis, ou tapez le code écrit dessus.</p>
     <p v-else>Scannez le QR LibelCheck que vous avez collé sur le colis, ou tapez son code.</p>
