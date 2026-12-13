@@ -39,7 +39,8 @@ onMounted(() => charger().then(afficher))
 watch(() => route.query.id, afficher)
 const ouvrir = (d: DossierEnregistre) => router.push({ query: { id: d.id } })
 // Lien ouvert directement sur un dossier : pas d'historique, on revient à la liste.
-const fermer = () => (history.state?.back ? router.back() : router.replace({ query: {} }))
+// Retour à la liste : on recule seulement si on vient d'elle (sinon, depuis l'accueil, on y retournerait).
+const fermer = () => (history.state?.back === '/dossiers' ? router.back() : router.replace({ query: {} }))
 async function effacer() {
   const o = ouvert.value
   if (!o || !confirm(`Supprimer le dossier ${nomDossier(o.resultat.cert.dossier, o.resultat.cert.plateforme)} de ce téléphone ? Les photos seront perdues si vous n'avez pas gardé le PDF.`)) return
