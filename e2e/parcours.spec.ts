@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { CODE_QR, cameraPrete, dossierAcheteur, fausseCamera, garder, messageRangement, prendre, sansGalerie } from './outils'
+import { CODE_QR, LIGNE_CLE, cameraPrete, dossierAcheteur, enregistrerPdf, fausseCamera, garder, indice, messageRangement, prendre, sansGalerie } from './outils'
 
 const ACCUEIL = "La preuve de ce qu'il y avait dans le colis"
 const onglets = (page: Page) => page.getByRole('navigation', { name: 'Navigation principale' })
@@ -57,14 +57,24 @@ test('vendeur : code créé, plateforme, article, 4 photos sans balance, certifi
   await page.getByRole('button', { name: 'Créer le certificat' }).click()
 
   await expect(page.getByRole('heading', { name: `Dossier VIN-${code}` })).toBeVisible()
-  await expect(page.getByRole('heading', { name: /^Conformité (complète|partielle|faible)$/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Confiance (élevée|moyenne|faible)$/ })).toBeVisible()
   await expect(page.getByText('4 photos signées · côté vendeur')).toBeVisible()
+  // Indice (0.11.0) : code écrit au feutre, pas d'étape QR, donc demi-note pour le lien avec le colis.
+  const { score, criteres, somme } = await indice(page)
+  expect(criteres['Photos demandées']).toBe('30/30')
+  expect(criteres['Lien avec le colis (QR)']).toBe('12/25')
+  expect(score).toBe(somme)
   await expect(page.getByText(/Jean Levi's 501 taille 32 \(1 × Jean \/ pantalon\)/)).toBeVisible()
   await expect(messageRangement(page)).toBeVisible()
 
-  const telechargement = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Télécharger le certificat PDF' }).click()
-  const pdf = await telechargement
+  // PDF créé dès l'affichage : Ouvrir (nouvel onglet), pas de Partager sans menu de partage, Enregistrer.
+  await expect(page.getByText(LIGNE_CLE)).toBeVisible()
+  const ouvrir = page.getByRole('link', { name: 'Ouvrir le certificat PDF' })
+  await expect(ouvrir).toHaveAttribute('href', /^blob:/)
+  await expect(ouvrir).toHaveAttribute('target', '_blank')
+  await expect(page.getByRole('button', { name: 'Partager' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /certificat PDF/ })).toHaveCount(0) // ancien bouton Envoyer/Télécharger
+  const pdf = await enregistrerPdf(page)
   expect(pdf.suggestedFilename()).toBe(`libelcheck-VIN-${code}-vendeur-certificat.pdf`)
   const chemin = info.outputPath('certificat.pdf')
   await pdf.saveAs(chemin)
@@ -90,8 +100,12 @@ test('acheteur : le scanner s\'ouvre seul, lit le QR, photos et résultat', asyn
   await page.getByRole('button', { name: 'Créer le certificat' }).click()
 
   await expect(page.getByRole('heading', { name: `Dossier LBC-${CODE_QR}` })).toBeVisible()
-  await expect(page.getByRole('heading', { name: /^Conformité / })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Confiance (élevée|moyenne|faible)$/ })).toBeVisible()
   await expect(page.getByText('3 photos signées · côté acheteur')).toBeVisible()
+  const { score, criteres, somme } = await indice(page)
+  expect(criteres['Photos demandées']).toBe('30/30')
+  expect(criteres['Lien avec le colis (QR)']).toBe('25/25')
+  expect(score).toBe(somme)
   await expect(page.getByText(/^1\. Le colis fermé, QR LibelCheck intact · QR ✓$/)).toBeVisible()
   await page.getByRole('link', { name: 'Terminé' }).click()
   await expect(onglets(page)).toBeVisible() // de retour hors du dossier

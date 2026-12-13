@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { CODE_QR, dossierAcheteur, fausseCamera, prendre, sansGalerie } from './outils'
+import { CODE_QR, LIGNE_CLE, dossierAcheteur, fausseCamera, prendre, sansGalerie } from './outils'
 
 // 0.10.0 : profil ouvert depuis le rond en haut de l'accueil, option balance, suppression par code tapé.
 
@@ -74,4 +74,28 @@ test('suppression : le code du dossier doit être tapé', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Mes dossiers' })).toBeVisible()
   await expect(ligne).toHaveCount(0)
   await expect(page.getByText('Aucun dossier pour l\'instant')).toBeVisible()
+})
+
+test('profil : carte « Clé de signature », même empreinte que sur le certificat', async ({ page }) => {
+  await fausseCamera(page, { qr: true })
+  await page.goto('./#/profil')
+  await expect(page.getByRole('heading', { name: 'Clé de signature de ce téléphone' })).toBeVisible()
+  const carte = page.locator('.cle')
+  const empreinte = carte.locator('.empreinte .hash')
+  await expect(empreinte).toHaveText(/^[0-9A-F]{4}( [0-9A-F]{4}){3}$/)
+  const valeur = (dt: string) => carte.locator('dt', { hasText: dt }).locator('xpath=following-sibling::dd[1]')
+  await expect(valeur('Type')).toHaveText('ECDSA P-256')
+  await expect(valeur('Clé privée')).toHaveText(/^(non exportable|jetable)$/)
+  await expect(valeur('Données protégées')).toHaveText(/^(oui|non)$/)
+  const jetable = (await valeur('Clé privée').textContent()) === 'jetable'
+  // Clé créée à l'instant par cette visite : sa date est enregistrée (inconnue seulement pour une clé jetable).
+  await expect(valeur('Créée le')).toHaveText(jetable ? 'date inconnue' : /^\d{1,2} \S+ \d{4}$/)
+  test.skip(jetable, 'clé jetable : chaque dossier a sa propre clé')
+
+  const ici = await empreinte.textContent()
+  await dossierAcheteur(page)
+  await expect(page.getByText(LIGNE_CLE)).toHaveText(`Signé par la clé de ce téléphone ${ici}`)
+  page.once('dialog', d => d.accept()) // WebKit : dossier non rangé, l'appli demande avant de quitter
+  await page.goto('./#/profil')
+  await expect(empreinte).toHaveText(ici!)
 })
