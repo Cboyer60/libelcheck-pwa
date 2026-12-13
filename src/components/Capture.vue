@@ -173,7 +173,7 @@ async function terminer() {
   <section class="prise">
     <h1 class="sr-only">Photos du dossier {{ nomDossier(code, plateforme) }}, côté {{ role === 'vendeur' ? 'vendeur' : 'acheteur' }}</h1>
     <div class="haut">
-      <button type="button" class="nu" aria-label="Quitter la prise de photos" @click="router.back()"><Icone nom="fermer" :taille="26" /></button>
+      <button type="button" class="nu" aria-label="Quitter le dossier" @click="router.push('/')"><Icone nom="fermer" :taille="26" /></button>
       <span class="code-dossier">{{ nomDossier(code, plateforme) }}</span>
       <span class="compteur">{{ etape ? `Photo ${idx + 1}/${etapes.length}` : 'Terminé' }}</span>
     </div>
