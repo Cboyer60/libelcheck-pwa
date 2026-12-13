@@ -42,7 +42,13 @@ export async function lireQR(src: HTMLCanvasElement): Promise<string[]> {
   let texts: string[] = []
   try {
     // Certains navigateurs ont BarcodeDetector sans le QR : on bascule alors sur jsQR (cas de Safari iOS).
-    if (detector) texts = (await detector.detect(c).catch(() => { detector = null; return [] })).map(b => b.rawValue)
+    if (detector) {
+      // detect() peut ne jamais répondre (déclencheur resté bloqué en test) : passé 2 s, on bascule sur jsQR pour de bon.
+      const delai = new Promise<null>(ok => setTimeout(() => ok(null), 2000))
+      const lus = await Promise.race([detector.detect(c).catch(() => null), delai])
+      if (lus) texts = lus.map(b => b.rawValue)
+      else detector = null
+    }
     if (!detector) { const r = jsQR(ctx.getImageData(0, 0, w, h).data, w, h); if (r) texts = [r.data] }
   } catch { /* image illisible : la photo est gardée sans QR */ }
   return texts.map(codeFromText).filter((c): c is string => !!c)
