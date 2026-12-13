@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { dejaInstallee, invitation } from '../lib/installation'
+import { dejaInstallee, invitation, surOrdinateur } from '../lib/installation'
 
 const CLE = 'libelcheck-installer-ferme'
 const ferme = ref(localStorage.getItem(CLE) === '1')
 // iPhone et iPad n'ont pas d'invitation automatique : on explique le geste dans Safari.
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
-const visible = computed(() => !ferme.value && !dejaInstallee() && (invitation.value || ios))
+const visible = computed(() => !ferme.value && !surOrdinateur() && !dejaInstallee() && (invitation.value || ios))
 
 function fermer() { localStorage.setItem(CLE, '1'); ferme.value = true }
 async function installer() {
