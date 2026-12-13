@@ -52,7 +52,7 @@ Playwright compile l'appli (`npm run build`), la sert avec `vite preview` sur le
 
 | Fichier | Ce qui est vérifié |
 | --- | --- |
-| `parcours.spec.ts` | accueil ; vendeur (code créé, plateforme, article et catégorie devinée, 5 photos avec Garder/Refaire, résultat, PDF téléchargé) ; acheteur (scanner ouvert seul, QR lu, photos, résultat) ; QR imprimé `?c=` ; bouton retour du navigateur étape par étape et confirmation avant de quitter la prise ; Mes dossiers |
+| `parcours.spec.ts` | accueil ; vendeur (code créé, plateforme, article et catégorie devinée, 5 photos avec Garder/Refaire, résultat, PDF téléchargé) ; acheteur (scanner ouvert seul, QR lu, photos, résultat) ; QR imprimé `?c=` ; assistant par étapes (‹ étape précédente, ✕ quitter, onglets masqués), bouton retour du navigateur étape par étape et confirmation avant de quitter la prise ; Mes dossiers |
 | `verifier.spec.ts` | certificat PDF et JSON produits par l'appli : intacts acceptés, modifiés refusés |
 | `application.spec.ts` | bannière « Nouvelle version disponible » selon `version.json` ; manifeste, service worker, accueil rechargé hors ligne |
 | `ordinateur.spec.ts` | prise bloquée et installation non proposée sans écran tactile |
@@ -89,10 +89,10 @@ Le numéro affiché en bas de l'accueil est cette version suivie du commit compi
 ```
 src/
   main.ts          routeur (#), réécriture de ?c=CODE en #/d/CODE
-  App.vue          barre de retour, onglets Accueil / Dossiers / Vérifier / QR
+  App.vue          onglets Accueil / Dossiers / Vérifier / QR, masqués pendant un dossier
   views/
     Accueil.vue    tuiles Je vends / Je reçois, derniers dossiers, mise à jour
-    Dossier.vue    parcours d'un dossier : code, plateforme (?p=), rôle (?r=), article (?a=1), prise, résultat
+    Dossier.vue    parcours d'un dossier, en assistant « Étape n sur N » : code, vente (?p= plateforme, ?r= rôle), article (?a=1), prise, résultat
     MesDossiers.vue  galerie des dossiers pris sur ce téléphone (?id= pour en ouvrir un)
     Verifier.vue   contrôle d'un certificat PDF ou JSON et des photos jointes
     Planche.vue    planche de 12 QR à imprimer
