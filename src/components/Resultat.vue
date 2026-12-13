@@ -161,6 +161,7 @@ function legende(i: number) {
 .guide ol{margin:.4em 0 0;padding-left:1.3em}
 .guide li{margin:.25em 0}
 details{margin:16px 0}
+details dl{border:0;padding:0;background:none}
 summary{cursor:pointer;font-weight:700;color:var(--navy);min-height:44px;display:flex;align-items:center}
 .fin{display:grid;gap:10px;margin-top:20px}
 </style>
