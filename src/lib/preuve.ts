@@ -1,6 +1,6 @@
 // Logique de preuve, sans accès au DOM : testée avec vitest (src/lib/preuve.test.ts).
 
-export interface Etape { texte: string; qr?: boolean; facultatif?: boolean }
+export interface Etape { texte: string; qr?: boolean; facultatif?: boolean; balance?: boolean }
 export interface Bornes { min: number; max: number }
 
 /** Ce qui est enchaîné et signé pour chaque photo. */
