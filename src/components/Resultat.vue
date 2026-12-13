@@ -92,7 +92,7 @@ function legende(i: number) {
 
 <template>
   <section>
-    <h1>Dossier <span class="code">{{ nom }}</span></h1>
+    <h1 v-if="!galerie">Dossier <span class="code">{{ nom }}</span></h1>
 
     <div class="carte verdict">
       <span class="pastille-verdict" :class="cert.conformite.niveau"><Icone :nom="cert.conformite.niveau === 'complet' ? 'ok' : 'attention'" :taille="30" /></span>

@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import Icone from './Icone.vue'
 import { pleinEcran } from '../lib/ecran'
 import { BORNES, etapesPour } from '../lib/etapes'
+import { aUneBalance } from '../lib/profil'
 import { conformite, enteteHash, linkHash, nomDossier, randomHex, sha256Hex, signLink, type Article, type Certificat, type Maillon, type PhotoCertifiee, type Plateforme, type Role } from '../lib/preuve'
 import { cleInstallation, lireQR, stockagePersistant, type CleInstallation, type ResultatCapture } from '../lib/navigateur'
 
@@ -12,7 +13,7 @@ const emit = defineEmits<{ fin: [ResultatCapture] }>()
 const router = useRouter()
 
 type Prise = PhotoCertifiee & { blob: Blob; url: string }
-const etapes = etapesPour(props.role, props.manuscrit ?? false)
+const etapes = etapesPour(props.role, props.manuscrit ?? false, aUneBalance.value)
 const video = ref<HTMLVideoElement>()
 const facing = ref<'environment' | 'user'>('environment')
 const erreurCam = ref('')
@@ -32,9 +33,7 @@ const depuis = computed(() => {
   const last = photos.value.at(-1)
   return last ? Math.max(0, Math.round((maintenant.value - last.chrono_ms) / 1000)) : null
 })
-const consigne = computed(() => etape.value
-  ? `${etape.value.texte}${etape.value.facultatif ? ' (facultatif)' : ''}`
-  : 'Toutes les photos sont prises.')
+const consigne = computed(() => etape.value?.texte ?? 'Toutes les photos sont prises.')
 const fait = (i: number) => photos.value.some(p => p.etape === etapes[i].texte)
 
 async function camera() {
@@ -184,7 +183,10 @@ async function terminer() {
       <span class="compteur">{{ etape ? `Photo ${idx + 1}/${etapes.length}` : 'Terminé' }}</span>
     </div>
     <div class="progression" aria-hidden="true"><i v-for="(e, i) in etapes" :key="e.texte" :class="{ fait: fait(i), courant: i === idx }"></i></div>
-    <p id="step" class="consigne" aria-live="polite">{{ consigne }}</p>
+    <div class="consigne">
+      <p id="step" aria-live="polite">{{ consigne }}</p>
+      <button v-if="etape?.facultatif" type="button" class="passer" :aria-label="`Passer cette photo : ${etape.texte}`" @click="idx++">Passer</button>
+    </div>
     <p v-if="manuscrit && role === 'vendeur'" class="code-ecrit">Écrivez au feutre sur la fermeture : <b class="code">{{ nomDossier(code, plateforme) }}</b></p>
 
     <div class="vue" :class="{ clic }">
@@ -221,10 +223,6 @@ async function terminer() {
       </div>
     </div>
 
-    <div class="secondaires">
-      <button v-if="etape?.facultatif" type="button" class="nu" @click="idx++">Passer</button>
-      <button v-if="etape" type="button" class="nu" :disabled="!cle" @click="terminer">Terminer</button>
-    </div>
     <div class="commandes">
       <button v-if="photos.length" type="button" class="derniere" :aria-label="`Revoir la dernière photo : ${photos.at(-1)!.etape}`" @click="montrer(photos.at(-1)!, true)"><img :src="photos.at(-1)!.url" alt=""></button>
       <span v-else class="derniere vide"></span>
@@ -247,7 +245,9 @@ async function terminer() {
 .progression i{flex:1;height:4px;border-radius:2px;background:#334155}
 .progression i.fait{background:var(--cyan)}
 .progression i.courant{background:#fff}
-.consigne{margin:10px 14px 0;background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;font-weight:700;font-size:17px;line-height:1.3}
+.consigne{margin:10px 14px 0;background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px}
+.consigne p{flex:1;margin:0;font-weight:700;font-size:17px;line-height:1.3}
+.passer{flex:none;min-height:36px;padding:4px 14px;border-radius:18px;background:none;border:1.5px solid var(--on-navy);color:#fff;font-size:15px}
 .code-ecrit{margin:8px 14px 0;background:#FEF3C7;color:var(--navy);border-radius:12px;padding:8px 12px;font-size:15px}
 .code-ecrit .code{font-size:19px;white-space:nowrap}
 .vue{flex:1;position:relative;margin-top:10px;overflow:hidden;background:#111;transition:background .15s}
@@ -274,8 +274,7 @@ async function terminer() {
 @keyframes vider{to{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){.jauge{animation:none}}
 .sombre{background:#1E293B;color:#fff}
-.secondaires{display:flex;justify-content:center;gap:6px;min-height:48px;padding:2px 8px}
-.commandes{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px max(20px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+.commandes{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px max(20px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
 .derniere{flex:none;width:50px;height:50px;min-height:0;padding:0;border-radius:10px;overflow:hidden;background:none;border:2px solid var(--green)}
 .derniere img{width:100%;height:100%;object-fit:cover;display:block}
 .derniere.vide{border:0}
@@ -284,5 +283,5 @@ async function terminer() {
 .terminer{min-height:60px}
 .rond{flex:none;width:50px;height:50px;min-height:0;border-radius:50%;padding:0;background:#1E293B;color:#fff}
 /* Petit écran en hauteur (iPhone SE, Safari avec ses barres) : on rend de la place à la caméra. */
-@media (max-height:680px){.consigne{font-size:15px;padding:6px 10px}.code-ecrit{font-size:13px}.declencheur{width:64px;height:64px}.declencheur i{width:50px;height:50px}.titre-apercu{font-size:14px}}
+@media (max-height:680px){.consigne{padding:6px 10px}.consigne p{font-size:15px}.code-ecrit{font-size:13px}.declencheur{width:64px;height:64px}.declencheur i{width:50px;height:50px}.titre-apercu{font-size:14px}}
 </style>

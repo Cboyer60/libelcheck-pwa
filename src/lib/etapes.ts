@@ -7,7 +7,7 @@ export const ETAPES: Record<Role, Etape[]> = {
     { texte: "L'intérieur du colis avec le calage" },
     { texte: 'Le colis fermé, QR LibelCheck collé sur la fermeture', qr: true },
     { texte: "Le bordereau d'envoi" },
-    { texte: 'Le colis sur la balance, poids lisible', facultatif: true },
+    { texte: 'Le colis sur la balance, poids lisible', facultatif: true, balance: true },
   ],
   acheteur: [
     { texte: 'Le colis fermé, QR LibelCheck intact', qr: true },
@@ -22,8 +22,9 @@ const CODE_ECRIT: Record<Role, string> = {
   vendeur: 'Le colis fermé, code du colis écrit sur la fermeture',
   acheteur: 'Le colis fermé, code écrit sur la fermeture intact',
 }
-export const etapesPour = (role: Role, manuscrit: boolean): Etape[] =>
-  manuscrit ? ETAPES[role].map(e => (e.qr ? { texte: CODE_ECRIT[role] } : e)) : ETAPES[role]
+// La photo sur la balance n'est proposée qu'à qui a déclaré une balance dans son profil.
+export const etapesPour = (role: Role, manuscrit: boolean, balance = false): Etape[] =>
+  ETAPES[role].filter(e => balance || !e.balance).map(e => (manuscrit && e.qr ? { texte: CODE_ECRIT[role] } : e))
 
 // shortcut: bornes provisoires, à calibrer en chronométrant de vrais emballages (tâche t15 du dossier).
 export const BORNES: Bornes = { min: 3, max: 90 }

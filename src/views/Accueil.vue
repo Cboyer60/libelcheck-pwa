@@ -6,6 +6,7 @@ import Installer from '../components/Installer.vue'
 import { lister, type DossierEnregistre } from '../lib/galerie'
 import { nomDossier, NIVEAUX } from '../lib/preuve'
 import { mettreAJour, VERSION, versionPubliee } from '../lib/version'
+import { initiales } from '../lib/profil'
 
 // Les 3 derniers dossiers, sans les photos (la liste complète est dans l'onglet Dossiers).
 const derniers = shallowRef<DossierEnregistre[]>([])
@@ -25,7 +26,13 @@ const date = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: '
 
 <template>
   <div class="hero">
-    <img :src="logo" alt="LibelCheck" width="533" height="96">
+    <div class="tete">
+      <RouterLink to="/profil" class="avatar" aria-label="Profil">
+        <span v-if="initiales">{{ initiales }}</span>
+        <Icone v-else nom="profil" :taille="20" />
+      </RouterLink>
+      <img :src="logo" alt="LibelCheck" width="533" height="96">
+    </div>
     <h1>La preuve de ce qu'il y avait dans le colis</h1>
     <span class="proto">Prototype de test</span>
   </div>
@@ -79,6 +86,8 @@ const date = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: '
 <style scoped>
 .hero{background:var(--navy);color:#fff;margin:0 calc(-1 * max(16px,env(safe-area-inset-right))) 0 calc(-1 * max(16px,env(safe-area-inset-left)));padding:calc(18px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 24px max(20px,env(safe-area-inset-left));border-radius:0 0 28px 28px}
 .hero img{height:30px;width:auto;display:block}
+.tete{display:flex;align-items:center;gap:12px}
+.avatar{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--navy-2);border:1.5px solid var(--on-navy);color:#fff;font-weight:700;font-size:15px;text-decoration:none}
 .hero h1{color:#fff;font-size:26px;margin:18px 0 12px}
 .proto{display:inline-block;font-size:12px;font-weight:600;background:rgba(255,255,255,.12);color:var(--on-navy);border-radius:99px;padding:3px 10px}
 .tuiles{display:grid;gap:12px;margin-top:18px}
