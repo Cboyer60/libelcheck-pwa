@@ -1,10 +1,17 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
+import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+
+// Numéro affiché dans l'appli : version de package.json, plus le commit pour savoir exactement quel build tourne.
+const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version as string
+const commit = (() => { try { return execSync('git rev-parse --short HEAD').toString().trim() } catch { return '' } })()
 
 export default defineConfig({
   // Chemins relatifs : le même build marche sur GitHub Pages (sous-dossier) comme à la racine d'un domaine.
   base: './',
+  define: { __VERSION__: JSON.stringify(version), __COMMIT__: JSON.stringify(commit) },
   server: { port: 5180, strictPort: true },
   plugins: [
     vue(),

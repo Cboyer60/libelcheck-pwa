@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
+import { onMounted, ref, shallowRef } from 'vue'
 import logo from '../assets/logo-fond-sombre.png'
 import Icone from '../components/Icone.vue'
 import Installer from '../components/Installer.vue'
 import { lister, type DossierEnregistre } from '../lib/galerie'
 import { nomDossier, NIVEAUX } from '../lib/preuve'
+import { mettreAJour, VERSION } from '../lib/version'
 
 // Les 3 derniers dossiers, sans les photos (la liste complète est dans l'onglet Dossiers).
 const derniers = shallowRef<DossierEnregistre[]>([])
 onMounted(() => lister().then(l => (derniers.value = l.slice(0, 3)), () => {}))
+// Sans réseau, vider le cache laisserait l'appli sans rien à afficher.
+const majMsg = ref('')
+function maj() {
+  if (!navigator.onLine) return void (majMsg.value = 'Pas de réseau : réessayez une fois connecté.')
+  majMsg.value = 'Mise à jour…'
+  mettreAJour()
+}
 const date = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
 </script>
 
@@ -54,6 +62,12 @@ const date = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: '
     <li>Chacun obtient un certificat PDF : les photos, leur heure et leur ordre, signés par son téléphone.</li>
   </ol>
   <p class="note">Prototype : rien n'est envoyé sur un serveur, et le certificat ne vaut pas encore preuve (heures données par le téléphone, sans tiers).</p>
+
+  <div class="carte version">
+    <p><b>LibelCheck {{ VERSION }}</b></p>
+    <button type="button" class="alt plein-largeur" @click="maj">Mettre à jour l'application</button>
+    <p class="note" aria-live="polite">{{ majMsg || 'Recharge la dernière version et vide le cache. Vos dossiers sont gardés.' }}</p>
+  </div>
 </template>
 
 <style scoped>
@@ -80,4 +94,7 @@ const date = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: '
 .ligne svg.complet{color:var(--green-ink)}
 .etapes{margin:0;padding:14px 16px 14px 36px}
 .etapes li{margin:.3em 0}
+.version{margin-top:20px;text-align:center}
+.version p{margin:0 0 10px}
+.version .note{margin:10px 0 0}
 </style>

@@ -16,3 +16,17 @@ export function rechargerSur(hash: string, force = false): boolean {
   location.reload()
   return true
 }
+
+export const VERSION = __VERSION__ + (__COMMIT__ ? ` (${__COMMIT__})` : '')
+
+/**
+ * « Mettre à jour l'application » : retire le service worker et le cache de LibelCheck, puis recharge
+ * depuis le réseau. Les dossiers (IndexedDB) et les réglages (localStorage) ne sont pas touchés.
+ * Limité à la portée de l'appli : les autres sites du même domaine github.io gardent les leurs.
+ */
+export async function mettreAJour() {
+  const portee = new URL('./', location.href.split('#')[0]).href
+  for (const r of (await navigator.serviceWorker?.getRegistrations()) ?? []) if (r.scope === portee) await r.unregister()
+  if ('caches' in window) for (const k of await caches.keys()) if (k.includes(portee)) await caches.delete(k)
+  location.reload()
+}
