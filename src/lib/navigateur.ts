@@ -59,3 +59,15 @@ export interface ResultatCapture {
   cert: import('./preuve').Certificat
   fichiers: { blob: Blob; url: string }[]
 }
+
+// Avant d'ouvrir la caméra : une carte explique pourquoi (une seule fois), ou dit comment la réactiver si elle est refusée.
+export type EtatCamera = 'ok' | 'expliquer' | 'refusee'
+const CAMERA_EXPLIQUEE = 'libelcheck-camera-expliquee'
+export async function etatCamera(): Promise<EtatCamera> {
+  // 'camera' manque à Firefox (query rejette) : on s'en remet alors au seul souvenir de la carte.
+  const etat = await navigator.permissions?.query({ name: 'camera' as PermissionName }).then(p => p.state, () => null)
+  if (etat === 'granted') return 'ok'
+  if (etat === 'denied') return 'refusee'
+  return localStorage.getItem(CAMERA_EXPLIQUEE) ? 'ok' : 'expliquer'
+}
+export const cameraExpliquee = () => localStorage.setItem(CAMERA_EXPLIQUEE, '1')
