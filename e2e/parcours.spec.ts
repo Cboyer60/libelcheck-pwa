@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { CODE_QR, dossierAcheteur, fausseCamera, messageRangement, prendre, sansGalerie } from './outils'
+import { CODE_QR, cameraPrete, dossierAcheteur, fausseCamera, garder, messageRangement, prendre, sansGalerie } from './outils'
 
 const ACCUEIL = "La preuve de ce qu'il y avait dans le colis"
 const onglets = (page: Page) => page.getByRole('navigation', { name: 'Navigation principale' })
@@ -43,7 +43,7 @@ test('vendeur : code créé, plateforme, article, 5 photos, certificat PDF', asy
   await expect(page.getByText(`Écrivez au feutre sur la fermeture : VIN-${code}`)).toBeVisible()
   await expect(page.getByText('Photo 1/5')).toBeVisible()
   // Refaire depuis l'aperçu : la photo est retirée, on reste à l'étape 1.
-  await expect.poll(() => page.getByLabel('Aperçu de la caméra').evaluate(v => (v as HTMLVideoElement).videoWidth)).toBeGreaterThan(0)
+  await cameraPrete(page)
   await page.getByRole('button', { name: 'Prendre la photo' }).click()
   await page.getByRole('button', { name: 'Refaire' }).click()
   await expect(page.getByText('Photo 1 retirée : reprenez-la.')).toBeVisible()
@@ -81,10 +81,10 @@ test('acheteur : le scanner s\'ouvre seul, lit le QR, photos et résultat', asyn
   await expect(onglets(page)).toHaveCount(0)
   await page.getByRole('button', { name: 'Leboncoin' }).click()
   await expect(page.getByText('Le colis fermé, QR LibelCheck intact')).toBeVisible()
-  await expect.poll(() => page.getByLabel('Aperçu de la caméra').evaluate(v => (v as HTMLVideoElement).videoWidth)).toBeGreaterThan(0)
+  await cameraPrete(page)
   await page.getByRole('button', { name: 'Prendre la photo' }).click()
-  await expect(page.getByText('QR du dossier lu ✓')).toBeVisible()
-  await page.getByRole('button', { name: 'Garder' }).click()
+  await expect(page.locator('.apercu').getByText('QR du dossier lu ✓')).toBeVisible()
+  await garder(page)
   await prendre(page, 2)
   await page.getByRole('button', { name: 'Créer le certificat' }).click()
 
@@ -148,7 +148,7 @@ test('bouton retour du navigateur : une étape à la fois, confirmation avant de
   await page.goBack()
   await expect(page).toHaveURL(/&a=1$/)
   await expect(page.getByText('Photo 2/5')).toBeVisible()
-  await expect(page.getByRole('img', { name: /^Dernière photo/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Revoir la dernière photo/ })).toBeVisible()
 
   // Acceptation, par la croix de la prise cette fois : le dossier est quitté, retour à l'accueil.
   page.once('dialog', d => { expect(d.message()).toBe('Quitter maintenant ? La photo déjà prise sera perdue.'); d.accept() })
@@ -204,13 +204,12 @@ test('Mes dossiers : ouvrir un dossier depuis l\'accueil, revenir à la liste', 
   await expect(page.getByRole('heading', { name: `Dossier LBC-${CODE_QR}` })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Refaire les photos' })).toHaveCount(0) // ouvert depuis la galerie
 
-  // Ouvert depuis l'accueil : « ‹ Mes dossiers » revient en arrière dans l'historique, donc à l'accueil.
+  // Ouvert depuis l'accueil, « ‹ Mes dossiers » mène quand même à la liste (0.8.1).
   await page.getByRole('button', { name: '‹ Mes dossiers' }).click()
-  await expect(page.getByRole('heading', { name: ACCUEIL })).toBeVisible()
-
-  // Depuis l'onglet Dossiers, le retour du navigateur ferme le dossier.
-  await page.getByRole('link', { name: 'Dossiers' }).click()
   await expect(page.getByRole('heading', { name: 'Mes dossiers' })).toBeVisible()
+  await expect(page).toHaveURL(/#\/dossiers$/)
+
+  // Ouvert depuis la liste, le retour du navigateur ferme le dossier.
   await page.getByRole('button', { name: new RegExp(`LBC-${CODE_QR} · Acheteur`) }).click()
   await expect(page.getByRole('heading', { name: `Dossier LBC-${CODE_QR}` })).toBeVisible()
   await page.goBack()

@@ -46,13 +46,25 @@ export const messageRangement = (page: Page) => page.getByText(sansGalerie(page)
   ? 'Non rangé sur ce téléphone (navigation privée ?) : enregistrez le PDF maintenant.'
   : '✓ Rangé dans Mes dossiers sur ce téléphone.')
 
+/** Attend que la fausse caméra envoie des images. */
+export const cameraPrete = (page: Page) =>
+  expect.poll(() => page.getByLabel('Aperçu de la caméra').evaluate(v => (v as HTMLVideoElement).videoWidth)).toBeGreaterThan(0)
+
+/**
+ * Garde la photo de l'aperçu sans attendre les 5 s : « Garder · n » sans alerte, « Garder quand même » avec
+ * (les photos des tests s'enchaînent à moins de 3 s, d'où l'alerte d'écart dès la deuxième).
+ */
+export async function garder(page: Page) {
+  await page.getByRole('button', { name: /^Garder/ }).click()
+  await expect(page.getByRole('img', { name: "La photo qui vient d'être prise" })).toBeHidden()
+}
+
 /** Prend n photos en gardant chacune depuis l'aperçu. */
 export async function prendre(page: Page, n: number) {
-  await expect.poll(() => page.getByLabel('Aperçu de la caméra').evaluate(v => (v as HTMLVideoElement).videoWidth)).toBeGreaterThan(0)
+  await cameraPrete(page)
   for (let i = 0; i < n; i++) {
     await page.getByRole('button', { name: 'Prendre la photo' }).click()
-    await page.getByRole('button', { name: 'Garder' }).click()
-    await expect(page.getByRole('img', { name: "La photo qui vient d'être prise" })).toBeHidden()
+    await garder(page)
   }
 }
 
