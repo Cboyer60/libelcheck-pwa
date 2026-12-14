@@ -166,7 +166,7 @@ async function terminer() {
       cle_ephemere: k.ephemere, stockage_persistant: persistant,
     },
     bornes_ecarts_s: BORNES, reprises: reprises.value,
-    conformite: conformite(photos.value, etapes, props.code, BORNES),
+    conformite: conformite(photos.value, etapes, props.code, BORNES, { cleEphemere: k.ephemere, persistant }),
     photos: photos.value.map(({ blob: _b, url: _u, ...p }) => p),
     appareil: { navigateur: navigator.userAgent, camera: facing.value === 'user' ? 'avant' : 'arrière' },
   }
@@ -184,7 +184,7 @@ async function terminer() {
     </div>
     <div class="progression" aria-hidden="true"><i v-for="(e, i) in etapes" :key="e.texte" :class="{ fait: fait(i), courant: i === idx }"></i></div>
     <div class="consigne">
-      <p id="step" aria-live="polite">{{ consigne }}</p>
+      <p id="step" aria-live="polite">{{ consigne }}<small v-if="etape?.aide">{{ etape.aide }}</small></p>
       <button v-if="etape?.facultatif" type="button" class="passer" :aria-label="`Passer cette photo : ${etape.texte}`" @click="idx++">Passer</button>
     </div>
     <p v-if="manuscrit && role === 'vendeur'" class="code-ecrit">Écrivez au feutre sur la fermeture : <b class="code">{{ nomDossier(code, plateforme) }}</b></p>
@@ -247,6 +247,7 @@ async function terminer() {
 .progression i.courant{background:#fff}
 .consigne{margin:10px 14px 0;background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px}
 .consigne p{flex:1;margin:0;font-weight:700;font-size:17px;line-height:1.3}
+.consigne small{display:block;margin-top:3px;font-weight:400;font-size:13px;opacity:.85}
 .passer{flex:none;min-height:36px;padding:4px 14px;border-radius:18px;background:none;border:1.5px solid var(--on-navy);color:#fff;font-size:15px}
 .code-ecrit{margin:8px 14px 0;background:#FEF3C7;color:var(--navy);border-radius:12px;padding:8px 12px;font-size:15px}
 .code-ecrit .code{font-size:19px;white-space:nowrap}

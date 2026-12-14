@@ -32,7 +32,7 @@ L'appli s'ouvre sur <http://localhost:5180/>. La caméra n'est accessible qu'en 
 npm test
 ```
 
-Ils couvrent la logique sans navigateur, dans `src/lib/*.test.ts` : chaîne de preuve et signature, conformité, codes et plateformes, étapes, catégories et poids, PDF (création puis relecture), galerie IndexedDB (avec `fake-indexeddb`), détection de version et d'appareil.
+Ils couvrent la logique sans navigateur, dans `src/lib/*.test.ts` : chaîne de preuve et signature, indice de confiance, codes et plateformes, étapes, catégories et poids, PDF (création puis relecture), galerie IndexedDB (avec `fake-indexeddb`), détection de version et d'appareil.
 
 ### Tests de bout en bout (Playwright)
 
@@ -52,11 +52,12 @@ Playwright compile l'appli (`npm run build`), la sert avec `vite preview` sur le
 
 | Fichier | Ce qui est vérifié |
 | --- | --- |
-| `parcours.spec.ts` | accueil ; vendeur (code créé, plateforme, article et catégorie devinée, 4 photos sans balance avec Garder/Refaire, résultat, PDF téléchargé) ; acheteur (scanner ouvert seul, QR lu, photos, résultat) ; QR imprimé `?c=` ; assistant par étapes (‹ étape précédente, ✕ quitter, onglets masqués), bouton retour du navigateur étape par étape et confirmation avant de quitter la prise ; Mes dossiers (barre « Retour à Mes dossiers ») |
+| `parcours.spec.ts` | accueil ; vendeur (code créé, plateforme, article et catégorie devinée, 4 photos sans balance avec Garder/Refaire, indice de confiance, PDF Ouvrir/Enregistrer) ; acheteur (scanner ouvert seul, QR lu, photos, indice) ; QR imprimé `?c=` ; assistant par étapes (‹ étape précédente, ✕ quitter, onglets masqués), bouton retour du navigateur étape par étape et confirmation avant de quitter la prise ; Mes dossiers (barre « Retour à Mes dossiers ») |
 | `apercu.spec.ts` | aperçu après la prise : sans alerte, compte à rebours et photo gardée seule au bout de 5 s ; avec alerte (QR non lu, écart < 3 s), pas de validation automatique ; vignette « Revoir la dernière photo » (Fermer, Refaire) |
 | `camera.spec.ts` | carte « L'appareil photo » avant la première caméra : Continuer (plus jamais ensuite), Retour (scanner et étape photos), autorisation refusée (consignes, Réessayer). Les autres fichiers la marquent comme déjà vue via `fausseCamera` |
-| `profil.spec.ts` | rond « Profil » de l'accueil (initiales du prénom), retour ; interrupteur balance : 5e photo vendeur avec « Passer » ; suppression d'un dossier en tapant son code |
-| `verifier.spec.ts` | certificat PDF et JSON produits par l'appli : intacts acceptés, modifiés refusés |
+| `profil.spec.ts` | rond « Profil » de l'accueil (initiales du prénom), retour ; interrupteur balance : 5e photo vendeur avec « Passer » ; suppression d'un dossier en tapant son code ; carte « Clé de signature », même empreinte que sur le certificat |
+| `indice.spec.ts` | QR d'un autre dossier : lien avec le colis à 0, indice plafonné à 49 |
+| `verifier.spec.ts` | certificat PDF et JSON produits par l'appli : intacts acceptés, modifiés refusés ; indice recalculé, score retouché dans le JSON signalé |
 | `application.spec.ts` | bannière « Nouvelle version disponible » selon `version.json` ; manifeste, service worker, accueil rechargé hors ligne |
 | `ordinateur.spec.ts` | prise bloquée et installation non proposée sans écran tactile |
 
@@ -104,11 +105,11 @@ src/
     Capture.vue    caméra, étapes, chaîne signée, aperçu Garder (auto 5 s)/Refaire, vignette pour revoir
     ScannerQR.vue  lecture du QR du colis dans l'appli
     CarteCamera.vue  explication avant la première caméra, consignes si elle est bloquée
-    Resultat.vue   conformité, photos, PDF à télécharger ou partager
+    Resultat.vue   indice de confiance (jauge, critères), photos, PDF à ouvrir, partager ou enregistrer
     SurTelephone.vue  écran « Continuez sur votre téléphone » (ordinateur)
     Installer.vue  invitation à installer l'appli
   lib/             logique sans interface, testée par vitest
-    preuve.ts      codes, plateformes, hash, chaîne, signature, vérification, conformité
+    preuve.ts      codes, plateformes, hash, chaîne, signature, vérification, indice de confiance
     etapes.ts      étapes de prise par rôle, bornes de temps entre photos
     poids.ts       catégories, catégorie devinée d'après l'intitulé, poids attendu du colis
     pdf.ts         création et relecture du certificat PDF (pdf-lib)
@@ -128,7 +129,7 @@ Chaque côté (vendeur, acheteur) produit son propre certificat ; les deux se re
 1. **Clé d'installation.** Au premier usage, le navigateur crée une paire de clés ECDSA P-256 non extractible, gardée dans IndexedDB : la clé privée ne peut pas sortir du téléphone. Le certificat contient la clé publique.
 2. **En-tête signé (H0).** H0 est le SHA-256 d'un aléa, du dossier, de la plateforme, du rôle et de l'article déclaré. Changer l'un d'eux après coup casse la chaîne.
 3. **Chaîne de photos.** Chaque maillon est le SHA-256 du maillon précédent, de l'empreinte du JPEG, de l'heure du téléphone, du chrono depuis l'ouverture du dossier, du rang, de l'étape et du QR lu. Chaque maillon est signé. Retirer, modifier ou déplacer une photo casse les maillons suivants.
-4. **Conformité.** Indicative, jamais bloquante : complète, partielle (une remarque) ou faible (photo obligatoire manquante, QR jamais lu, ou plusieurs remarques). Elle tient compte des écarts entre photos (3 à 90 s) et des écarts entre l'horloge du téléphone et le chrono.
+4. **Indice de confiance.** Sur 100, indicatif, jamais bloquant : photos demandées 30, lien avec le colis (QR) 25, rythme des photos (3 à 90 s) 20, cohérence entre l'horloge du téléphone et le chrono 15, appareil et clé 10. Il est plafonné à 49 si une photo obligatoire manque ou si le QR est celui d'un autre dossier. Confiance élevée à partir de 85, moyenne à partir de 60, faible en dessous. L'indice n'est pas signé : « Vérifier » le recalcule à partir des photos signées.
 5. **Certificat PDF.** Les JPEG y sont intégrés octet pour octet et le certificat technique (JSON) y est joint. « Vérifier » recalcule la chaîne, contrôle les signatures et compare les empreintes des photos.
 
 Le détail de chaque choix est dans `docs/superpowers/specs/`.

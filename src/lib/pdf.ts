@@ -2,7 +2,7 @@
 // (flux DCTDecode = octets du JPEG d'origine) et le certificat technique y est joint en pièce jointe.
 import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib'
 import { formatPoids, nomCategorie } from './poids'
-import { nomDossier, PLATEFORMES, type Certificat } from './preuve'
+import { NIVEAUX, nomDossier, PLATEFORMES, type Certificat } from './preuve'
 
 const NAVY = rgb(11 / 255, 25 / 255, 44 / 255), CYAN = rgb(0, 210 / 255, 196 / 255), GRIS = rgb(0.39, 0.45, 0.55)
 const VERT = rgb(4 / 255, 120 / 255, 87 / 255), ORANGE = rgb(180 / 255, 83 / 255, 9 / 255), ROUGE = rgb(201 / 255, 60 / 255, 60 / 255)
@@ -57,13 +57,18 @@ export async function creerPdf(cert: Certificat, photos: Uint8Array[], opts: { u
 
   // Bandeau de conformité
   const n = cert.conformite.niveau, couleur = n === 'complet' ? VERT : n === 'partiel' ? ORANGE : ROUGE
-  const phrase = { complet: 'Conformité complète : toutes les photos demandées, dans les temps', partiel: 'Conformité partielle : une remarque', faible: 'Conformité faible : photo ou QR manquant, ou plusieurs remarques' }[n]
+  const { score, criteres } = cert.conformite
+  // Certificats d'avant l'indice (0.10 et avant) : l'ancienne phrase par niveau.
+  const phrase = score !== undefined ? `Indice de confiance : ${score}/100 · ${NIVEAUX[n]}`
+    : { complet: 'Conformité complète : toutes les photos demandées, dans les temps', partiel: 'Conformité partielle : une remarque', faible: 'Conformité faible : photo ou QR manquant, ou plusieurs remarques' }[n]
+  const detail = criteres ? lignes(f, criteres.map(c => `${c.nom} ${c.points}/${c.max}`).join(' · '), 9, W - 2 * M - 24) : []
   const raisons = cert.conformite.raisons.flatMap(r => lignes(f, '- ' + r, 10, W - 2 * M - 24))
-  const h = 34 + raisons.length * 13.5
+  const h = 34 + detail.length * 12 + raisons.length * 13.5
   page.drawRectangle({ x: M, y: y - h, width: W - 2 * M, height: h, borderColor: couleur, borderWidth: 1.5, color: rgb(1, 1, 1) })
   page.drawRectangle({ x: M, y: y - h, width: 6, height: h, color: couleur })
   y -= 12
   texte(phrase, M + 18, 12, { font: fb, color: couleur })
+  for (const d of detail) { page.drawText(d, { x: M + 18, y: y - 9, size: 9, font: f, color: GRIS }); y -= 12 }
   for (const r of raisons) { page.drawText(r, { x: M + 18, y: y - 10, size: 10, font: f, color: NAVY }); y -= 13.5 }
   y -= 22
 

@@ -106,49 +106,73 @@ describe('conformite', () => {
   const ph = (rang: number, etape: string, s: number, extra: Partial<Maillon> = {}): Maillon =>
     ({ rang, etape, sha256: '', chrono_ms: s * 1000, heure_tel: new Date(Date.UTC(2026, 11, 12, 12, 0, s)).toISOString(), qr: null, ...extra })
 
-  test('complet quand tout est là, photo facultative absente', () => {
-    expect(conformite([ph(1, 'A', 0), ph(2, 'B', 20, { qr: 'AB23CD' })], ETAPES, 'AB23CD', BORNES)).toEqual({ niveau: 'complet', raisons: [] })
+  const points = (r: ReturnType<typeof conformite>) => Object.fromEntries(r.criteres!.map(c => [c.nom, c.points]))
+
+  test('100/100 quand tout est là, photo facultative absente', () => {
+    expect(conformite([ph(1, 'A', 0), ph(2, 'B', 20, { qr: 'AB23CD' })], ETAPES, 'AB23CD', BORNES)).toMatchObject({ niveau: 'complet', raisons: [], score: 100 })
   })
 
-  test('partiel avec un seul écart hors bornes', () => {
+  test('un écart hors bornes coûte le rythme : 80, confiance moyenne', () => {
     const r = conformite([ph(1, 'A', 0), ph(2, 'B', 200, { qr: 'AB23CD' })], ETAPES, 'AB23CD', BORNES)
-    expect(r.niveau).toBe('partiel')
+    expect(r).toMatchObject({ niveau: 'partiel', score: 80 })
     expect(r.raisons[0]).toMatch(/200 s/)
   })
 
-  test("faible si le QR du dossier n'est jamais lu ou si une photo manque", () => {
-    expect(conformite([ph(1, 'A', 0), ph(2, 'B', 20, { qr: 'ZZZZZZ' })], ETAPES, 'AB23CD', BORNES).niveau).toBe('faible')
-    expect(conformite([ph(1, 'A', 0)], ETAPES, 'AB23CD', BORNES).niveau).toBe('faible')
+  test("QR d'un autre dossier ou photo manquante : 49 au plus, confiance faible", () => {
+    const autre = conformite([ph(1, 'A', 0), ph(2, 'B', 20, { qr: 'ZZZZZZ' })], ETAPES, 'AB23CD', BORNES)
+    expect(autre).toMatchObject({ niveau: 'faible', score: 49 })
+    expect(autre.raisons).toEqual(["QR d'un autre dossier sur la photo 2 (ZZZZZZ)"])
+    expect(conformite([ph(1, 'A', 0)], ETAPES, 'AB23CD', BORNES)).toMatchObject({ niveau: 'faible', score: 49 })
   })
 
-  test('horloge du téléphone et chrono en désaccord signalés', () => {
+  test('QR du dossier jamais lu : lien à 0, 75, confiance moyenne', () => {
+    const r = conformite([ph(1, 'A', 0), ph(2, 'B', 20)], ETAPES, 'AB23CD', BORNES)
+    expect(r).toMatchObject({ niveau: 'partiel', score: 75, raisons: ['QR du dossier jamais lu sur les photos'] })
+  })
+
+  test("code écrit à la main (aucune étape QR) : le lien vaut 12 sur 25", () => {
+    const r = conformite([ph(1, 'A', 0), ph(2, 'B', 20)], [{ texte: 'A' }, { texte: 'B' }], 'AB23CD', BORNES)
+    expect(points(r)['Lien avec le colis (QR)']).toBe(12)
+    expect(r.score).toBe(87)
+  })
+
+  test('horloge du téléphone et chrono en désaccord : 0 sur 15 et signalé', () => {
     const p2 = ph(2, 'B', 20, { qr: 'AB23CD', heure_tel: new Date(Date.UTC(2026, 11, 12, 12, 5, 0)).toISOString() })
     const r = conformite([ph(1, 'A', 0), p2], ETAPES, 'AB23CD', BORNES)
-    expect(r.niveau).toBe('partiel')
+    expect(points(r)["Cohérence de l'horloge"]).toBe(0)
+    expect(r.score).toBe(85)
     expect(r.raisons[0]).toMatch(/horloge/)
   })
 
   test('bornes incluses : 3 s et 90 s passent, 2 s et 91 s non', () => {
     const avec = (s: number) => conformite([ph(1, 'A', 0), ph(2, 'B', s, { qr: 'AB23CD' })], ETAPES, 'AB23CD', BORNES)
-    expect(avec(3).niveau).toBe('complet')
-    expect(avec(90).niveau).toBe('complet')
+    expect(avec(3).score).toBe(100)
+    expect(avec(90).score).toBe(100)
     expect(avec(2).raisons).toEqual(['Photos 1 et 2 trop rapprochées : 2 s (minimum 3 s)'])
     expect(avec(91).raisons).toEqual(['Photos 1 et 2 trop espacées : 91 s (maximum 90 s)'])
   })
 
-  test("QR lu sur une photo mais pas sur l'autre : remarque simple, pas grave", () => {
+  test("QR lu sur une photo sur deux : la moitié du lien", () => {
     const deuxQr: Etape[] = [{ texte: 'A', qr: true }, { texte: 'B', qr: true }]
     const r = conformite([ph(1, 'A', 0, { qr: 'AB23CD' }), ph(2, 'B', 10)], deuxQr, 'AB23CD', BORNES)
-    expect(r).toEqual({ niveau: 'partiel', raisons: ['QR du dossier non lu sur la photo 2'] })
+    expect(r).toMatchObject({ score: 88, raisons: ['QR du dossier non lu sur la photo 2'] })
   })
 
-  test('deux remarques mineures font une conformité faible', () => {
+  test('le rythme est proportionnel aux écarts dans les bornes', () => {
     const r = conformite([ph(1, 'A', 0), ph(2, 'B', 1, { qr: 'AB23CD' }), ph(3, 'C', 200)], ETAPES, 'AB23CD', BORNES)
-    expect(r.niveau).toBe('faible')
+    expect(points(r)['Rythme des photos']).toBe(0)
+    expect(r.raisons).toHaveLength(2)
+    const un = conformite([ph(1, 'A', 0), ph(2, 'B', 10, { qr: 'AB23CD' }), ph(3, 'C', 200)], ETAPES, 'AB23CD', BORNES)
+    expect(points(un)['Rythme des photos']).toBe(10)
+  })
+
+  test('clé jetable et données non protégées : 0 sur 10, expliqué', () => {
+    const r = conformite([ph(1, 'A', 0), ph(2, 'B', 20, { qr: 'AB23CD' })], ETAPES, 'AB23CD', BORNES, { cleEphemere: true, persistant: false })
+    expect(r.score).toBe(90)
     expect(r.raisons).toHaveLength(2)
   })
 
   test('aucune photo : toutes les obligatoires manquent, pas la facultative', () => {
-    expect(conformite([], ETAPES, 'AB23CD', BORNES)).toEqual({ niveau: 'faible', raisons: ['Photo manquante : A', 'Photo manquante : B'] })
+    expect(conformite([], ETAPES, 'AB23CD', BORNES)).toMatchObject({ niveau: 'faible', score: 45, raisons: ['Photo manquante : A', 'Photo manquante : B'] })
   })
 })

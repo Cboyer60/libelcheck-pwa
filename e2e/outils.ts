@@ -7,7 +7,7 @@ export const URL_QR = `https://cboyer60.github.io/libelcheck-pwa/?c=${CODE_QR}`
 /**
  * Fausse caméra : getUserMedia renvoie le flux d'un canvas repeint en continu (le flux n'émet
  * d'images que si le canvas change). Avec qr, le canvas montre ce QR, comme un colis filmé.
- * Le menu Partager est retiré pour que « Télécharger le certificat PDF » télécharge vraiment.
+ * Le menu Partager est retiré : pas de bouton « Partager » au résultat, le PDF se récupère par « Enregistrer ».
  * Sauf expliquee: false, la carte « L'appareil photo » est réputée déjà vue (camera.spec.ts la teste).
  */
 export async function fausseCamera(page: Page, { qr = false, expliquee = true } = {}) {
@@ -38,6 +38,28 @@ export async function fausseCamera(page: Page, { qr = false, expliquee = true } 
     delete Navigator.prototype.share
   }, [image, expliquee] as const)
 }
+
+export const CRITERES = ['Photos demandées', 'Lien avec le colis (QR)', 'Rythme des photos', "Cohérence de l'horloge", 'Appareil et clé']
+
+/** Indice de confiance affiché au résultat : score de la jauge et « points/max » de chaque critère, dans l'ordre. */
+export async function indice(page: Page) {
+  const jauge = page.getByRole('img', { name: /^Indice de confiance : \d+ sur 100$/ })
+  await expect(jauge).toBeVisible()
+  const score = Number(/(\d+) sur 100/.exec((await jauge.getAttribute('aria-label'))!)![1])
+  const lignes = await page.locator('.criteres > li').evaluateAll(lis => lis.map(li => [li.querySelector('span')!.textContent!, li.querySelector('b')!.textContent!]))
+  expect(lignes.map(l => l[0])).toEqual(CRITERES)
+  const points = lignes.map(l => Number(l[1].split('/')[0]))
+  return { score, criteres: Object.fromEntries(lignes) as Record<string, string>, somme: points.reduce((a, b) => a + b, 0) }
+}
+
+/** Le PDF du résultat, récupéré par le lien « Enregistrer » (a download). */
+export async function enregistrerPdf(page: Page) {
+  const telechargement = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Enregistrer', exact: true }).click()
+  return telechargement
+}
+
+export const LIGNE_CLE = /^Signé par la clé de ce téléphone ([0-9A-F]{4}( [0-9A-F]{4}){3})$/
 
 /**
  * Message attendu après la prise. Le WebKit de Playwright refuse les Blob dans IndexedDB (contexte éphémère,
