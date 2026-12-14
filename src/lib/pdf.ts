@@ -1,6 +1,7 @@
 // Certificat PDF : lisible par une personne, et vérifiable. Les photos y sont intégrées sans réencodage
 // (flux DCTDecode = octets du JPEG d'origine) et le certificat technique y est joint en pièce jointe.
-import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib'
+import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
+import QRCode from 'qrcode'
 import { formatPoids, nomCategorie } from './poids'
 import { NIVEAUX, nomDossier, PLATEFORMES, type Certificat } from './preuve'
 
@@ -88,34 +89,62 @@ export async function creerPdf(cert: Certificat, photos: Uint8Array[], opts: { u
     y -= 22
   }
 
-  // Photos, deux par ligne
-  // Photos moins hautes avec l'encadré article : 4 photos et « Comment vérifier » tiennent encore en page 1.
-  const gap = 16, cw = (W - 2 * M - gap) / 2, ih = cert.article ? 145 : 170, ch = ih + 50
-  for (let i = 0; i < cert.photos.length; i++) {
-    const p = cert.photos[i], col = i % 2
-    if (col === 0 && y - ch < 110) nouvellePage()
-    const x = M + col * (cw + gap), haut = y
-    const img = await doc.embedJpg(photos[i])
-    const k = Math.min(cw / img.width, ih / img.height)
-    page.drawRectangle({ x, y: haut - ih, width: cw, height: ih, color: rgb(0.945, 0.961, 0.976) })
-    page.drawImage(img, { x: x + (cw - img.width * k) / 2, y: haut - ih + (ih - img.height * k) / 2, width: img.width * k, height: img.height * k })
-    y = haut - ih - 6
-    texte(`${p.rang}. ${p.etape}`, x, 10, { font: fb, largeur: cw })
-    const qr = p.qr === cert.dossier ? ' · QR du colis lu' : ''
-    texte(`${date(p.heure_tel)} à ${heure(p.heure_tel)}${qr}`, x, 9, { color: GRIS, largeur: cw })
-    y = col === 1 || i === cert.photos.length - 1 ? haut - ch : haut
+  // « Comment vérifier » : mesuré d'abord, pour réserver sa place sous les photos.
+  const L = W - 2 * M, Q = 74, LV = L - Q - 14, lienVerif = opts.url + '#/verifier'
+  const verif: [string, number][] = [
+    [`Scannez le QR ou ouvrez ${lienVerif}, puis déposez-y ce PDF.`, 10],
+    [`L'empreinte de chaque photo y est recalculée : une photo retouchée, retirée ou remplacée est signalée. Les photos sont intégrées à ce PDF sans modification, et le certificat technique y est joint.`, 10],
+    [`Photos signées par le téléphone ${cert.installation.empreinte}. Heures données par l'horloge du téléphone. LibelCheck atteste des photos prises et de leur ordre ; ce document n'est pas un avis juridique.`, 9],
+  ]
+  const pied = 6 + 14 + Math.max(Q, 12 * 1.35 + 4 + verif.reduce((s, [t, k]) => s + lignes(f, t, k, LV).length * k * 1.35, 0))
+
+  // Photos : on essaie 1 à 5 colonnes et on garde la grille où les photos sont les plus grandes en tenant sur la page.
+  // Les photos de téléphone sont en portrait : une seule rangée les montre souvent mieux que deux.
+  const imgs: PDFImage[] = []
+  for (const o of photos) imgs.push(await doc.embedJpg(o))
+  const legendes = cert.photos.map(p => [`${p.rang}. ${p.etape}`, `${date(p.heure_tel)} à ${heure(p.heure_tel)}${p.qr === cert.dossier ? ' · QR du colis lu' : ''}`])
+  const gap = 12
+  const grille = (cols: number, zone: number, plafond = 260) => {
+    const cw = (L - (cols - 1) * gap) / cols
+    const leg = 6 + Math.max(...legendes.map(([a, b]) => lignes(fb, a, 10, cw).length * 13.5 + lignes(f, b, 9, cw).length * 12.15))
+    // Case pas plus haute que la photo la plus haute à cette largeur : pas de bande grise inutile.
+    const ih = Math.min(plafond, zone / Math.ceil(imgs.length / cols) - leg - 8, Math.max(...imgs.map(im => cw * im.height / im.width)))
+    const aire = imgs.reduce((s, im) => s + Math.min(cw / im.width, ih / im.height) ** 2 * im.width * im.height, 0)
+    return { cols, cw, ih, ch: ih + leg + 8, aire }
+  }
+  if (imgs.length) {
+    const meilleure = Array.from({ length: Math.min(imgs.length, 5) }, (_, i) => grille(i + 1, y - pied - 40)).reduce((a, b) => (b.aire > a.aire ? b : a))
+    // Trop de remarques ou de photos pour une page : deux colonnes et pages suivantes, comme avant.
+    const g = meilleure.ih >= 80 ? meilleure : grille(2, Infinity, 170)
+    for (let i = 0; i < imgs.length; i++) {
+      const col = i % g.cols, img = imgs[i]
+      if (col === 0 && y - g.ch < 40) nouvellePage()
+      const x = M + col * (g.cw + gap), haut = y
+      const k = Math.min(g.cw / img.width, g.ih / img.height)
+      page.drawRectangle({ x, y: haut - g.ih, width: g.cw, height: g.ih, color: rgb(0.945, 0.961, 0.976) })
+      page.drawImage(img, { x: x + (g.cw - img.width * k) / 2, y: haut - g.ih + (g.ih - img.height * k) / 2, width: img.width * k, height: img.height * k })
+      y = haut - g.ih - 6
+      texte(legendes[i][0], x, 10, { font: fb, largeur: g.cw })
+      texte(legendes[i][1], x, 9, { color: GRIS, largeur: g.cw })
+      y = col === g.cols - 1 || i === imgs.length - 1 ? haut - g.ch : haut
+    }
   }
 
   // Comment vérifier
-  if (y < 140) nouvellePage()
+  if (y - pied < 40) nouvellePage()
   y -= 6
   page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.5, color: GRIS })
   y -= 14
-  texte('Comment vérifier ce certificat', M, 12, { font: fb })
-  texte(`Déposez ce PDF sur la page « Vérifier » de LibelCheck : ${opts.url}`, M, 10)
-  texte(`L'empreinte de chaque photo y est recalculée : une photo retouchée, retirée ou remplacée est signalée. Les photos sont intégrées à ce PDF sans modification, et le certificat technique y est joint.`, M, 10)
-  y -= 4
-  texte(`Photos signées par le téléphone ${cert.installation.empreinte}. Heures données par l'horloge du téléphone. LibelCheck atteste des photos prises et de leur ordre ; ce document n'est pas un avis juridique.`, M, 9, { color: GRIS })
+  // QR vers la page Vérifier, en carrés vectoriels (net à l'impression), une barre par suite de modules noirs.
+  const qr = QRCode.create(lienVerif, { errorCorrectionLevel: 'M' }).modules, m = Q / qr.size
+  for (let r = 0; r < qr.size; r++) for (let c = 0; c < qr.size; c++) {
+    if (!qr.get(r, c) || (c && qr.get(r, c - 1))) continue
+    let fin = c
+    while (fin + 1 < qr.size && qr.get(r, fin + 1)) fin++
+    page.drawRectangle({ x: W - M - Q + c * m, y: y - (r + 1) * m, width: (fin - c + 1) * m, height: m, color: NAVY })
+  }
+  texte('Comment vérifier ce certificat', M, 12, { font: fb, largeur: LV })
+  verif.forEach(([t, k], i) => { if (i === 2) y -= 4; texte(t, M, k, { color: k === 9 ? GRIS : NAVY, largeur: LV }) })
 
   pages.forEach((p, i) => p.drawText(`${nom} · page ${i + 1}/${pages.length}`, { x: M, y: 24, size: 8, font: f, color: GRIS }))
   await doc.attach(new TextEncoder().encode(JSON.stringify(cert, null, 2)), `libelcheck-${nom}-${cert.role}-certificat.json`, {
