@@ -37,3 +37,18 @@ test('lirePdf : null pour un PDF sans certificat LibelCheck', async () => {
   doc.addPage()
   expect(await lirePdf(await doc.save())).toBeNull()
 })
+
+test('certificat vendeur complet (article, 5 photos, indice, remarques) sur une seule page', async () => {
+  const cert = await certificat()
+  const photos = [1, 2, 3, 4, 5].map(r => ({ ...cert.photos[0], rang: r, etape: r === 5 ? 'Le colis sur la balance, poids lisible' : 'Le colis fermé, QR LibelCheck collé sur la fermeture', qr: 'AB23CD' }))
+  const plein: Certificat = {
+    ...cert, photos,
+    article: { intitule: 'Pull en laine bleu marine taille M', nombre: 2, categorie: 'pull', poids_attendu_g: [630, 2000] },
+    conformite: {
+      niveau: 'partiel', score: 72, raisons: ['Écart de 2 s entre les photos 1 et 2 (minimum 3 s)', 'Données du téléphone non protégées : le navigateur peut effacer la clé'],
+      criteres: [['Photos demandées', 30, 30], ['Lien avec le colis (QR)', 25, 25], ['Rythme des photos', 10, 20], ["Cohérence de l'horloge", 15, 15], ['Appareil et clé', 6, 10]].map(([nom, points, max]) => ({ nom: nom as string, points: points as number, max: max as number })),
+    },
+  } as Certificat
+  const doc = await PDFDocument.load(await creerPdf(plein, photos.map(() => jpg), { url: 'https://exemple.test/' }))
+  expect(doc.getPageCount()).toBe(1)
+})
